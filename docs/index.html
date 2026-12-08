@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="en" data-default-accent="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rescue the order: two ways to orchestrate AI on Azure</title>
+<meta name="description" content="A visual, executable comparison of Azure Logic Apps Automation and the Durable Task SDK with real Azure run evidence.">
+<!-- Stable key for read-progress storage. Keep it if this document may be
+     served from more than one path; delete it and the pathname is used. -->
+<meta name="doc-id" content="azure-order-rescue">
+<!--
+html-docs runtime: MIT License
+Copyright (c) 2026 Tomáš Kubica
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+
+<!-- 1. Theme bootstrap. Must be the first script in <head>. -->
+<script data-doc-bootstrap>
+/* Inline in the head before styles with sync-head.js. No deferred bootstrap. */
+(() => {
+  "use strict";
+  const root = document.documentElement;
+  const params = new URLSearchParams(location.search);
+  const id = document.querySelector('meta[name="doc-id"]')?.content ||
+    location.pathname.replace(/\.standalone(?=\.html$)/i, "");
+  const prefix = "html-docs:" + id + ":";
+  const choices = { theme: ["light", "dark"], accent: ["blue", "red", "green", "yellow"],
+    "print-theme": ["light", "dark"] };
+  const read = (name) => {
+    try { return localStorage.getItem(prefix + name); }
+    catch { return null; /* Storage may be unavailable for local files. */ }
+  };
+  const write = (name, value) => {
+    try { localStorage.setItem(prefix + name, value); }
+    catch { /* The current view still works without persistence. */ }
+  };
+  function refresh() {
+    for (const name of Object.keys(choices)) {
+      const current = root.getAttribute("data-" + name);
+      const next = choices[name][(choices[name].indexOf(current) + 1) % choices[name].length];
+      document.querySelectorAll('[data-action="toggle-' + name + '"]').forEach(button => {
+        button.textContent = name === "print-theme" ? "PDF theme: " + (current === "dark" ? "Dark" : "Light") :
+          name === "theme" ? (next === "dark" ? "Dark" : "Light") :
+          "Accent: " + current[0].toUpperCase() + current.slice(1);
+        button.setAttribute("aria-label", name === "print-theme" ? "PDF theme: " + current + ". Switch to " + next :
+          name === "theme" ? "Switch to " + next + " theme" :
+          "Accent: " + current + ". Switch to " + next);
+      });
+    }
+  }
+  for (const [name, values] of Object.entries(choices)) {
+    const fallback = name === "theme" && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : values[0];
+    const value = [params.get(name), read(name),
+      root.getAttribute(name === "print-theme" ? "data-print-theme" : "data-default-" + name), fallback]
+      .map(candidate => name === "accent" && candidate === "orange" ? "red" : candidate)
+      .find(candidate => values.includes(candidate));
+    root.setAttribute("data-" + name, value);
+  }
+  root.classList.add("js");
+  if (["slides", "sheet"].includes(params.get("view"))) root.setAttribute("data-view", params.get("view"));
+
+  // Print what is on screen. data-print selects the matching print stylesheet.
+  const printTarget = () => {
+    if (document.querySelector(".deck-stage")) return "slides";
+    const view = root.getAttribute("data-view");
+    if (view === "slides" || (view === "sheet" && document.querySelector(".sheet"))) return view;
+    return document.querySelector(".doc") || !document.querySelector(".sheet") ? "read" : "sheet";
+  };
+  let printing = null;
+  addEventListener("beforeprint", () => {
+    if (root.hasAttribute("data-print")) return; // Set by an automated export.
+    const target = printTarget();
+    printing = document.title;
+    root.setAttribute("data-print", target);
+    // The browser proposes the title as the PDF file name.
+    if (target !== "read" && document.querySelector(".doc")) {
+      document.title += target === "slides" ? " - Slides" : " - Sheet";
+    }
+  });
+  addEventListener("afterprint", () => {
+    if (printing === null) return;
+    root.removeAttribute("data-print");
+    document.title = printing;
+    printing = null;
+  });
+
+  // Keep the display awake while presenting, like presentation software does.
+  let lock = null;
+  let awake = false;
+  async function holdScreen() {
+    if (!awake || lock || document.visibilityState !== "visible" || !navigator.wakeLock) return;
+    try {
+      const sentinel = await navigator.wakeLock.request("screen");
+      if (!awake || lock) { sentinel.release(); return; }
+      lock = sentinel;
+      root.setAttribute("data-awake", "");
+      sentinel.addEventListener("release", () => {
+        if (lock !== sentinel) return;
+        lock = null;
+        root.removeAttribute("data-awake");
+      });
+    } catch { /* Denied by battery saver or an embedding policy; retried on input. */ }
+  }
+  function keepAwake(on) {
+    awake = !!on;
+    if (awake) holdScreen();
+    else if (lock) lock.release();
+  }
+  // The browser drops the lock when the tab is hidden; some require a gesture.
+  document.addEventListener("visibilitychange", holdScreen);
+  document.addEventListener("pointerdown", holdScreen);
+  document.addEventListener("keydown", holdScreen);
+
+  window.HtmlDocs = { read, write, refresh, keepAwake };
+  document.addEventListener("DOMContentLoaded", refresh);
+  document.addEventListener("click", event => {
+    if (event.target.closest('[data-action="print"]')) window.print();
+  });
+  document.addEventListener("click", event => {
+    const button = event.target.closest('[data-action="toggle-theme"], [data-action="toggle-accent"], [data-action="toggle-print-theme"]');
+    if (!button) return;
+    const name = button.getAttribute("data-action").slice(7);
+    const values = choices[name];
+    const next = values[(values.indexOf(root.getAttribute("data-" + name)) + 1) % values.length];
+    root.setAttribute("data-" + name, next);
+    write(name, next);
+    // Replace a URL override too, so reloading preserves a deliberate change.
+    const url = new URL(location.href);
+    if (url.searchParams.has(name)) {
+      url.searchParams.set(name, next);
+      history.replaceState(null, "", url.href);
+    }
+    refresh();
+  });
+})();
+</script>
+
+<!-- 2. Canonical design tokens. Copied verbatim from assets/tokens.css.
+     Never edit these values in a page. -->
+<style data-doc-tokens>
+/* Canonical tokens. Inline with sync-head.js; one accent family at a time. */
+:root {
+  color-scheme: light;
+  --bg: #fafafa; --surface: #ffffff; --surface-2: #f2f2f2; --surface-3: #e8e8e8;
+  --border: #dedede; --border-strong: #b8b8b8;
+  --text: #161616; --text-muted: #565656; --text-faint: #686868;
+  --accent-light: #006da0; --accent-dark: #00a4ef;
+  --accent: var(--accent-light);
+  --accent-strong: var(--accent);
+  --accent-quiet: var(--accent);
+  --accent-soft: color-mix(in srgb, var(--accent) 9%, var(--bg));
+  --accent-border: color-mix(in srgb, var(--accent) 36%, var(--bg));
+  --warn: var(--accent); --warn-soft: var(--accent-soft); --warn-border: var(--accent-border);
+  --code-bg: var(--surface-2); --code-border: var(--border);
+  --focus: var(--accent);
+  --shadow-1: 0 1px 2px rgba(0,0,0,.04);
+  --shadow-2: 0 2px 4px rgba(0,0,0,.04), 0 12px 28px rgba(0,0,0,.06);
+  --radius: 10px; --radius-sm: 6px; --canvas: 1160px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", ui-monospace, Consolas, "SF Mono", "Liberation Mono", Menlo, monospace;
+}
+/* Screen theme and print theme are independent; print stays light by default. */
+@media screen {
+  [data-theme="dark"], :root:not([data-theme])[data-default-theme="dark"] {
+    color-scheme: dark;
+    --bg: #101010; --surface: #191919; --surface-2: #232323; --surface-3: #2c2c2c;
+    --border: #363636; --border-strong: #595959;
+    --text: #f2f2f2; --text-muted: #b5b5b5; --text-faint: #a0a0a0;
+    --accent: var(--accent-dark);
+    --shadow-1: 0 1px 2px rgba(0,0,0,.3);
+    --shadow-2: 0 2px 4px rgba(0,0,0,.3), 0 12px 28px rgba(0,0,0,.4);
+  }
+}
+@media print {
+  :root[data-print-theme="dark"] {
+    color-scheme: dark;
+    --bg: #101010; --surface: #191919; --surface-2: #232323; --surface-3: #2c2c2c;
+    --border: #363636; --border-strong: #595959;
+    --text: #f2f2f2; --text-muted: #b5b5b5; --text-faint: #a0a0a0;
+    --accent: var(--accent-dark);
+    --shadow-1: 0 1px 2px rgba(0,0,0,.3);
+    --shadow-2: 0 2px 4px rgba(0,0,0,.3), 0 12px 28px rgba(0,0,0,.4);
+  }
+}
+[data-accent="red"], :root:not([data-accent])[data-default-accent="red"],
+[data-accent="orange"], :root:not([data-accent])[data-default-accent="orange"] {
+  --accent-light: #bc3a16; --accent-dark: #f25022;
+}
+[data-accent="green"], :root:not([data-accent])[data-default-accent="green"] {
+  --accent-light: #4c7100; --accent-dark: #7fba00;
+}
+[data-accent="yellow"], :root:not([data-accent])[data-default-accent="yellow"] {
+  --accent-light: #805b00; --accent-dark: #ffb900;
+}
+</style>
+
+<!-- 3. Shared assets. Adjust the relative path to the assets folder.
+     sheet.css/js serve an optional companion sheet; keep them either way. -->
+<link rel="stylesheet" href="assets/article.css">
+<link rel="stylesheet" href="assets/slides.css">
+<link rel="stylesheet" href="assets/sheet.css">
+<script src="assets/article.js" defer></script>
+<script src="assets/slides.js" defer></script>
+<script src="assets/sheet.js" defer></script>
+</head>
+
+<body>
+<div class="controls" role="group" aria-label="Article controls">
+  <button type="button" class="ctrl" data-action="expand-all">Expand all</button>
+  <button type="button" class="ctrl" data-action="collapse-all">Collapse all</button>
+  <button type="button" class="ctrl" data-action="print" aria-label="Save the current view as PDF or print it">PDF</button>
+  <button type="button" class="ctrl" data-action="toggle-print-theme">PDF theme: Light</button>
+  <button type="button" class="ctrl" data-action="toggle-theme">Dark</button>
+  <button type="button" class="ctrl" data-action="toggle-accent">Accent: Blue</button>
+</div>
+<div class="doc">
+  <header class="doc-header" id="opening">
+    <p class="eyebrow">Azure / executable learning lab</p>
+    <h1>Rescue the order.<br>Choose who owns the flow.</h1>
+    <p class="subtitle">Compare a managed visual workflow with a durable Python program.
+      The AI and supplier tools stay the same; the orchestration does not.</p>
+    <p>Verified Azure runs: <time datetime="2026-12-08">8 December 2026</time>.
+      All orders, suppliers and ERP records are fictional.</p>
+  </header>
+
+  <nav class="toc" aria-label="Contents"><p class="toc-label">Explore</p><ol style="display:flex;flex-wrap:wrap;gap:12px 32px;list-style:none;padding-left:0">
+    <li><a href="#ch-order">The order</a></li><li><a href="#ch-control">The control plane</a></li>
+    <li><a href="#ch-proof">The proof</a></li><li><a href="#ch-operate">Run it</a></li>
+  </ol></nav>
+
+  <main>
+    <section class="chapter" id="ch-order">
+      <h2 class="chapter-label">The order</h2>
+      <article class="card card--lead" id="card-rescue" data-open>
+        <h3 class="card-head"><button type="button" class="card-toggle" aria-expanded="true">
+          <span class="card-num" aria-hidden="true"></span><span class="card-titles">
+            <span class="card-title">AI proposes. Code decides what can be bought.</span>
+            <span class="card-sub">200 bolts. Friday delivery. An 8% spending boundary.</span>
+          </span><span class="card-mark" aria-hidden="true"></span></button></h3>
+        <div class="card-body">
+          <div class="summary-grid">
+            <div class="summary-item"><span class="summary-label">Request</span>The original supplier cannot deliver 200 M8 steel bolts by 11 December.</div>
+            <div class="summary-item"><span class="summary-label">Boundary</span>The original $2,000 order may rise to $2,160 without human approval.</div>
+            <div class="summary-item"><span class="summary-label">Outcome</span>A substitute costs $2,100; the approval scenario costs $2,240.</div>
+          </div>
+          <svg viewBox="0 0 1000 260" role="img" aria-labelledby="flow-title flow-desc" style="width:100%;font-family:var(--font-sans);font-size:17px">
+            <title id="flow-title">Six steps rescue a fictional order</title>
+            <desc id="flow-desc">AI extracts the request, two supplier requests run in parallel,
+              generated Python normalizes offers in an isolated sandbox, deterministic costing
+              applies the eight percent rule, a human approves exceptions, and the ERP revalidates before reserving.</desc>
+            <defs><marker id="flow-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10" fill="var(--accent)"/></marker></defs>
+            <g fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5">
+              <rect x="5" y="85" width="145" height="90" rx="10"/><rect x="180" y="30" width="145" height="80" rx="10"/>
+              <rect x="180" y="150" width="145" height="80" rx="10"/><rect x="365" y="85" width="155" height="90" rx="10"/>
+              <rect x="555" y="85" width="125" height="90" rx="10"/><rect x="715" y="85" width="125" height="90" rx="10"/>
+              <rect x="875" y="85" width="120" height="90" rx="10"/>
+            </g>
+            <g stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#flow-arrow)">
+              <path d="M150 130H165V70H178"/><path d="M165 130V190H178"/>
+              <path d="M325 70H345V130H362"/><path d="M325 190H345V130"/>
+              <path d="M520 130H552"/><path d="M680 130H712"/><path d="M840 130H872"/>
+            </g>
+            <g fill="var(--text)" text-anchor="middle">
+              <text x="77" y="123">Interpret</text><text x="77" y="149" fill="var(--text-muted)">AI extraction</text>
+              <text x="252" y="65">Supplier A</text><text x="252" y="91" fill="var(--text-muted)">USD fields</text>
+              <text x="252" y="185">Supplier B</text><text x="252" y="211" fill="var(--text-muted)">Nested cents</text>
+              <text x="442" y="123">Normalize</text><text x="442" y="149" fill="var(--text-muted)">AI + Sandbox</text>
+              <text x="617" y="123">Cost</text><text x="617" y="149" fill="var(--text-muted)">Integer cents</text>
+              <text x="777" y="123">Approve?</text><text x="777" y="149" fill="var(--text-muted)">Human gate</text>
+              <text x="935" y="123">Reserve</text><text x="935" y="149" fill="var(--text-muted)">Fresh check</text>
+            </g>
+          </svg>
+          <p class="source">Illustrative flow; amounts come from the synthetic fixtures in <code>demo.py</code>.
+            Actual results are recorded below. A quote is not a reservation.</p>
+        </div>
+      </article>
+    </section>
+
+    <section class="chapter" id="ch-control">
+      <h2 class="chapter-label">The control plane</h2>
+      <article class="card" id="card-two-owners" data-open>
+        <h3 class="card-head"><button type="button" class="card-toggle" aria-expanded="true">
+          <span class="card-num" aria-hidden="true"></span><span class="card-titles">
+            <span class="card-title">The same tools expose two different ownership models.</span>
+            <span class="card-sub">Switch the lens, not the business rules.</span>
+          </span><span class="card-mark" aria-hidden="true"></span></button></h3>
+        <div class="card-body">
+          <div class="tabs">
+            <div class="tablist" role="tablist" aria-label="Orchestration ownership">
+              <button type="button" role="tab" id="tab-automation" aria-controls="panel-automation" aria-selected="true">Logic Apps Automation</button>
+              <button type="button" role="tab" id="tab-dts" aria-controls="panel-dts" aria-selected="false" tabindex="-1">Durable Task SDK + DTS</button>
+            </div>
+            <div class="tabpanel" role="tabpanel" id="panel-automation" aria-labelledby="tab-automation" data-tab-label="Logic Apps Automation">
+              <ol class="sequence">
+                <li><span class="seq-title">Environment / App</span><span class="seq-note">Organize the workload.</span></li>
+                <li><span class="seq-title">Visual workflow</span><span class="seq-note">Branches, retries and waits.</span></li>
+                <li><span class="seq-title">Managed runtime</span><span class="seq-note">Executes the workflow.</span></li>
+              </ol>
+              <p>You own the definition and connections. The service owns workflow execution.
+                Our independent definition fans out HTTP calls, joins their results and polls
+                a proposal-bound approval. It does not call the Python orchestrator.</p>
+              <p class="warning"><strong>Execution status:</strong> The definition is authored, but preview
+                workflow deployment has not yet been verified. The actual preview environment and app are provisioned;
+                the browser and CLI use different accounts, so app access must be resolved first.
+                This is not a claim of a successful Automation run.
+                No classic Logic App is substituted.</p>
+              <pre><code>Interpret
+ +-- Quote_A --+
+ +-- Quote_B --+-- Normalize
+                  (ACA Sandbox)
+               -- Cost
+               -- Approve?
+               -- Reserve</code></pre>
+              <p class="source">Documented model: <a href="https://auto.azure.com/docs/features/workflows/">Automation workflows</a>.
+                Preview experience: <a href="https://auto.azure.com">auto.azure.com</a>.
+                Source: <code>automation.workflow.json</code>.</p>
+            </div>
+            <div class="tabpanel" role="tabpanel" id="panel-dts" aria-labelledby="tab-dts" data-tab-label="Durable Task SDK + DTS" hidden>
+              <ol class="sequence">
+                <li><span class="seq-title">Your Python worker</span><span class="seq-note">Runs orchestrator + activities.</span></li>
+                <li><span class="seq-title">DTS Consumption</span><span class="seq-note">Stores history and dispatches.</span></li>
+                <li><span class="seq-title">Replay</span><span class="seq-note">Reuses recorded results.</span></li>
+              </ol>
+              <p>You own both the program and its compute host. DTS is the managed backend,
+                not the worker. This demo runs the worker in an ACA Sandbox with explicit start/stop;
+                no claim is made that an idle sandbox wakes itself for gRPC work.</p>
+              <pre><code>quotes = yield task.when_all([
+    ctx.call_activity(quote, input={"run": run, "supplier": s},
+                      retry_policy=retry)
+    for s in ("A", "B")
+])
+# Model and network calls live inside activities.
+approval = ctx.wait_for_external_event("approval")
+winner = yield task.when_any([approval, expiry])</code></pre>
+              <p class="source">Observed cloud execution: Python <code>durabletask-azuremanaged 1.13.0</code>,
+                Consumption scheduler in Sweden Central. <a href="https://learn.microsoft.com/azure/durable-task/scheduler/durable-task-scheduler">Product documentation</a>.
+                Source: <code>dts.py</code>.</p>
+            </div>
+          </div>
+          <div class="note"><strong>Shared, not hidden:</strong> Both definitions call the same small authenticated
+            tools API, model, prompts and sandbox adapter. Each run has its own synthetic state.
+            Neither side delegates orchestration to the other.</div>
+        </div>
+      </article>
+      <article class="card" id="card-boundaries">
+        <h3 class="card-head"><button type="button" class="card-toggle" aria-expanded="false">
+          <span class="card-num" aria-hidden="true"></span><span class="card-titles">
+            <span class="card-title">Put uncertainty in activities, not in replay.</span>
+            <span class="card-sub">AI, sandbox execution and ERP effects have different boundaries.</span>
+          </span><span class="card-mark" aria-hidden="true"></span></button></h3>
+        <div class="card-body">
+          <div class="detail-grid">
+            <div class="detail-tile"><button type="button" class="detail-open"><span class="detail-title">AI generates a real adapter</span><span class="detail-summary">Python runs in an isolated ACA Sandbox, not in the orchestrator.</span><span class="detail-more" aria-hidden="true">Details</span></button>
+              <div class="detail-body"><p>The model maps flat USD fields and nested cent fields into one contract.
+                A fresh sandbox receives only fictional offers and source code, no credentials. HTTP egress is denied.
+                Execution has a ten-second command timeout; the sandbox is deleted in <code>finally</code>.
+                The host checks the returned data against the fixed supplier contract.</p></div></div>
+            <div class="detail-tile"><button type="button" class="detail-open"><span class="detail-title">Effects can repeat</span><span class="detail-summary">At-least-once activities need target-side deduplication.</span><span class="detail-more" aria-hidden="true">Details</span></button>
+              <div class="detail-body"><p>The synthetic ERP uses <code>run:reserve</code> as an operation ID and a SQLite
+                transaction to store one reservation. This illustrates idempotent effects, not exactly-once activity execution.
+                Approval is bound to the exact proposal hash and expires with the quote.</p></div></div>
+            <div class="detail-tile"><button type="button" class="detail-open"><span class="detail-title">Replay is not a stock check</span><span class="detail-summary">Revalidate immediately before reserving.</span><span class="detail-more" aria-hidden="true">Details</span></button>
+              <div class="detail-body"><p>DTS can reuse a previous quote result. The target must still check price,
+                availability and delivery before writing. The stale scenario changes fictional stock after approval
+                and intentionally fails without a reservation.</p></div></div>
+          </div>
+          <p class="source">Documented: <a href="https://learn.microsoft.com/azure/durable-task/common/programming-model-overview#activities">activity delivery semantics</a>;
+            <a href="https://learn.microsoft.com/azure/container-apps/sandboxes-overview">ACA Sandboxes</a>.
+            Native DTS On-demand Sandboxes is a separate private-preview integration and is not used here.</p>
+        </div>
+      </article>
+    </section>
+
+    <section class="chapter" id="ch-proof">
+      <h2 class="chapter-label">The proof</h2>
+      <article class="card" id="card-runs" data-open>
+        <h3 class="card-head"><button type="button" class="card-toggle" aria-expanded="true">
+          <span class="card-num" aria-hidden="true"></span><span class="card-titles">
+            <span class="card-title">Four real DTS runs exercise the interesting boundaries.</span>
+            <span class="card-sub">Recorded outcomes, not a performance benchmark.</span>
+          </span><span class="card-mark" aria-hidden="true"></span></button></h3>
+        <div class="card-body">
+          <div class="summary-grid">
+            <div class="summary-item"><span class="summary-label">Happy path</span>200 units reserve for $2,100, below the $2,160 limit.</div>
+            <div class="summary-item"><span class="summary-label">Transient retry</span>Supplier B fails once; attempt two succeeds. A is called once.</div>
+            <div class="summary-item"><span class="summary-label">Approval + crash</span>The $2,240 proposal resumes after a real worker kill. One reservation is written.</div>
+            <div class="summary-item"><span class="summary-label">Changed stock</span>Approval cannot override unavailable stock. The run fails; zero reservations are written.</div>
+          </div>
+          <div class="reveal"><button type="button" class="reveal-toggle" aria-expanded="false">Show exact run IDs and sandbox result</button>
+            <div class="reveal-body">
+              <pre><code>happy       dts-happy-a08f4897       COMPLETED  1 reservation
+retry       dts-retry-bcb29bb4       COMPLETED  B attempts: 2
+recovery    dts-approval-4789dd07    COMPLETED  1 reservation
+stale stock dts-stale-851d4da1       FAILED     0 reservations
+
+Sandbox result (happy run):
+exit_code: 0
+supplier A: unit_cents=1040, shipping_cents=2000, stock=300
+supplier B: unit_cents=1070, shipping_cents=2000, stock=300
+200 * 1040 + 2000 = 210000 cents</code></pre>
+              <p class="source">Source: the matching JSON files in the repository's <code>evidence/</code> directory,
+                including scheduler history and real sandbox IDs.
+                Single synthetic run per displayed scenario; latency and product superiority are not inferred.</p>
+            </div>
+          </div>
+          <p class="warning"><strong>Evidence boundary:</strong> These are observed DTS results.
+            The diagram is an explanation, not a product screenshot. Automation outcomes
+            and product UI captures remain unverified.</p>
+        </div>
+      </article>
+      <article class="card" id="card-recovery" data-open>
+        <h3 class="card-head"><button type="button" class="card-toggle" aria-expanded="true">
+          <span class="card-num" aria-hidden="true"></span><span class="card-titles">
+            <span class="card-title">The worker disappears. The durable decision does not.</span>
+            <span class="card-sub">Scrub the recorded recovery sequence.</span>
+          </span><span class="card-mark" aria-hidden="true"></span></button></h3>
+        <div class="card-body">
+          <svg viewBox="0 0 1000 245" role="img" aria-labelledby="replay-title replay-desc" style="width:100%;font-family:var(--font-sans);font-size:18px">
+            <title id="replay-title">A recorded recovery sequence</title>
+            <desc id="replay-desc">Proposal waiting; worker killed; human approval stored;
+              worker restarted; history replayed; one reservation written. No reservation exists while the worker is absent.</desc>
+            <g stroke="var(--border-strong)" stroke-width="2"><path d="M90 105H910"/></g>
+            <g fill="var(--surface)" stroke="var(--accent)" stroke-width="3">
+              <circle data-replay-node cx="90" cy="105" r="13"/><circle data-replay-node cx="290" cy="105" r="13"/>
+              <circle data-replay-node cx="490" cy="105" r="13"/><circle data-replay-node cx="690" cy="105" r="13"/>
+              <circle data-replay-node cx="910" cy="105" r="13"/>
+            </g>
+            <g fill="var(--text)" text-anchor="middle">
+              <text x="90" y="65">Wait</text><text x="290" y="65">Kill worker</text><text x="490" y="65">Approve</text>
+              <text x="690" y="65">Restart</text><text x="910" y="65">Reserve</text>
+              <text x="90" y="155" fill="var(--text-muted)">$2,240 proposal</text>
+              <text x="290" y="155" fill="var(--text-muted)">SIGKILL</text>
+              <text x="490" y="155" fill="var(--text-muted)">Stored in DTS</text>
+              <text x="690" y="155" fill="var(--text-muted)">Replay history</text>
+              <text x="910" y="155" fill="var(--text-muted)">One effect</text>
+            </g>
+            <path d="M265 184V198H610V184" fill="none" stroke="var(--accent)" stroke-width="2"/>
+            <text x="438" y="230" text-anchor="middle" fill="var(--text)">Worker absent: zero reservations</text>
+          </svg>
+          <div id="replay-control" hidden>
+            <label for="replay">Recorded stage</label>
+            <input id="replay" type="range" min="0" max="4" value="0" style="width:100%;accent-color:var(--accent)">
+            <output id="replay-output" for="replay" aria-live="polite">Waiting for approval; the quote is not reserved.</output>
+          </div>
+          <p>The verified kill-to-restart interval was 12.1 seconds. Approval arrived during the outage.
+            The generated adapter ran once across the restart; the target still revalidated stock.</p>
+          <p class="source">Observed: <code>evidence/recovery.json</code> and
+            <code>dts-approval-4789dd07.json</code>. The slider replays recorded stages locally;
+            it does not start a live run or animate a fabricated product UI.
+            Killing SDK compute is not a symmetric control over Automation's managed runtime.</p>
+        </div>
+      </article>
+    </section>
+
+    <section class="chapter" id="ch-operate">
+      <h2 class="chapter-label">Run it</h2>
+      <article class="card" id="card-operate">
+        <h3 class="card-head"><button type="button" class="card-toggle" aria-expanded="false">
+          <span class="card-num" aria-hidden="true"></span><span class="card-titles">
+            <span class="card-title">Keep the learning page online, not an idle worker.</span>
+            <span class="card-sub">Explicit start, exercise, stop and cleanup.</span>
+          </span><span class="card-mark" aria-hidden="true"></span></button></h3>
+        <div class="card-body">
+          <pre><code>python manage.py start
+python manage.py run happy
+python exercise.py
+python manage.py stop</code></pre>
+          <p>The API and worker run in an ACA Sandbox during a short operator session.
+            Expiring Entra tokens stay in private session files; mutable HTTP operations require a random bearer key.
+            Generated-code sandboxes never receive those tokens. The public learning page needs no credentials.</p>
+          <div class="summary-grid">
+            <div class="summary-item"><span class="summary-label">Compute</span>Demo processes exit after 25 minutes. Stop the sandbox explicitly; shutdown is not free storage.</div>
+            <div class="summary-item"><span class="summary-label">Retention</span>DTS Consumption retains history for at most 30 days. Repository evidence outlives the dashboard.</div>
+            <div class="summary-item"><span class="summary-label">Budget</span>The authorized $300 is a limit, not a hard Azure spending cap. Resource inventory is in the README.</div>
+          </div>
+          <p class="source"><a href="https://learn.microsoft.com/azure/durable-task/scheduler/durable-task-scheduler-billing">DTS billing and retention</a>;
+            <a href="https://learn.microsoft.com/azure/container-apps/sandboxes-overview">Sandbox lifecycle</a>.
+            Stopped CPU/RAM has no compute fee; disks and snapshots can still incur charges.</p>
+          <p class="verdict"><strong>Choose the maintenance surface:</strong> a visual workflow when the designer
+            is your team's natural handoff; a durable program when language tools and custom orchestration matter more.
+            Enterprise connectors are not exclusive to low-code.</p>
+        </div>
+      </article>
+      <article class="card" id="card-sources">
+        <h3 class="card-head"><button type="button" class="card-toggle" aria-expanded="false">
+          <span class="card-num" aria-hidden="true"></span><span class="card-titles">
+            <span class="card-title">Evidence has a boundary, and this lab keeps it visible.</span>
+            <span class="card-sub">Public documentation, synthetic data and observed Azure execution only.</span>
+          </span><span class="card-mark" aria-hidden="true"></span></button></h3>
+        <div class="card-body">
+          <p>No internal workplace content is used. No benchmark or production reliability claim is made.
+            The runtime is intentionally small: no migration framework, queue abstraction or production ERP.</p>
+          <div class="reveal"><button type="button" class="reveal-toggle" aria-expanded="false">Show the public evidence manifest</button>
+            <div class="reveal-body">
+              <p>Coverage: official documentation and SDK/API implementation metadata searched;
+                direct Azure execution observed. Internal and community sources are outside this implementation lab's scope.
+                Retrieval date: 8 December 2026.</p>
+              <ul>
+                <li><a href="https://auto.azure.com/docs/getting-started/setup/">Automation setup</a>,
+                  <a href="https://auto.azure.com/docs/features/workflows/">workflows</a>,
+                  <a href="https://auto.azure.com/docs/getting-started/pricing/">pricing</a>:
+                  web_fetch, 3 successful pages; updated 16 November 2026. Supports hierarchy, actions and preview-pricing caveat.</li>
+                <li><a href="https://learn.microsoft.com/azure/container-apps/sandboxes-quickstart-python-sdk">Sandbox SDK quickstart</a>:
+                  Microsoft Learn fetch, 1 successful page. Resolved SDK differs from an example import;
+                  actual installed API was inspected and executed.</li>
+                <li><a href="https://learn.microsoft.com/azure/container-apps/sandboxes-quickstart-cli">Sandbox CLI</a>,
+                  <a href="https://learn.microsoft.com/azure/container-apps/sandboxes-quickstart-bicep">Bicep</a>:
+                  web_fetch, 2 successful pages; updated 22 September 2026. Supports setup and lifecycle.</li>
+                <li><a href="https://learn.microsoft.com/azure/durable-task/sdks/quickstart-portable-durable-task-sdks">Durable Task quickstart</a>:
+                  Microsoft Learn fetch, 1 page consulted. Actual implementation uses installed Python SDK signatures.</li>
+                <li><a href="https://learn.microsoft.com/azure/durable-task/scheduler/durable-task-scheduler-billing">DTS billing</a>:
+                  web_fetch, 1 successful page; updated 29 November 2026. Supports separate compute billing and Consumption retention.</li>
+                <li><a href="https://learn.microsoft.com/azure/templates/microsoft.durabletask/2026-02-01/schedulers">Scheduler ARM schema</a>:
+                  Microsoft Learn search, 9 excerpts returned; schema supports the deployed Consumption resource.</li>
+                <li>Microsoft Learn searches: SDK discovery (10 excerpts), Sandbox API/CLI (10), identity (10);
+                  identity search consulted but unused. Approved Microsoft package feed: exact pinned SDK versions resolved successfully.</li>
+                <li><a href="https://prices.azure.com/api/retail/prices">Azure Retail Prices API</a>:
+                  structured PowerShell retrieval, 17 Sweden Central Container Apps meters returned;
+                  no DTS rate returned by that query. Storage rates are not proof of total billed cost.</li>
+                <li>Unused failed lookups (web_fetch, HTTP 404): guessed Sandbox quickstart,
+                  Sandbox get-started CLI, Durable Task Python overview and scheduler-create quickstart URLs.
+                  Correct links were subsequently obtained from Microsoft Learn search.</li>
+                <li><a href="https://learn.microsoft.com/azure/templates/microsoft.logic/automationprojects">Automation ARM schema</a>
+                  (updated 20 July 2026), <a href="https://learn.microsoft.com/azure/logic-apps/automation/quickstart-create-dynamic-automation-projects">project quickstart</a>
+                  (updated 12 June 2026), and <a href="https://auto.azure.com/docs/">documentation home</a>:
+                  web_fetch, 3 successful pages; supports provisioning and setup, not an executed workflow.</li>
+                <li>Automation access investigation: web_fetch of setup, pricing and permissions (3 pages);
+                  Microsoft Learn member-role search (10 excerpts). A project owner and a browser user are different identities;
+                  environment/app membership is separate from sharing a tenant.</li>
+                <li><a href="https://learn.microsoft.com/azure/durable-task/scheduler/durable-task-scheduler-dashboard">DTS dashboard</a>:
+                  Microsoft Learn search, 10 excerpts; supports dashboard access and role requirements.</li>
+                <li>Observed evidence: four displayed DTS runs, their Sandbox executions and recovery snapshots
+                  in <code>evidence/</code>. Automation environment/app ARM provisioning succeeded.
+                  Product portal access is observed; workflow execution and product captures are pending.</li>
+                <li>Azure Cost Management query: one successful resource-group-scoped month-to-date query,
+                  no posted rows on 8 December 2026. This is delayed billing data, not a zero-cost result.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+  <section class="takeaway" id="closing"><p>Make AI flexible at the edges; make the purchase boundary deterministic.</p></section>
+  <footer class="doc-footer"><span>English educational demo / public sources / fictional business data.
+    <a href="https://github.com/tkubica12/azure-ai-workflow-orchestration">Source and reproducible evidence</a>.</span></footer>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const control = document.getElementById("replay-control");
+  const slider = document.getElementById("replay");
+  const output = document.getElementById("replay-output");
+  const stages = [
+    "Waiting for approval; the quote is not reserved.",
+    "The Python worker is killed. DTS still holds its history.",
+    "Approval is persisted while the worker is absent. Zero ERP reservations.",
+    "The worker restarts and replays recorded results. The adapter does not rerun.",
+    "Fresh stock check passes. The ERP records one idempotent reservation."
+  ];
+  control.hidden = false;
+  const update = () => {
+    output.textContent = stages[Number(slider.value)];
+    document.querySelectorAll("[data-replay-node]").forEach((node, index) => {
+      node.setAttribute("fill", index === Number(slider.value) ? "var(--accent)" : "var(--surface)");
+    });
+  };
+  slider.addEventListener("input", update);
+  update();
+});
+</script>
+</body>
+</html>

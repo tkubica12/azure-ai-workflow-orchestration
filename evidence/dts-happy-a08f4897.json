@@ -1,0 +1,404 @@
+{
+  "run": {
+    "id": "dts-happy-a08f4897",
+    "engine": "dts",
+    "scenario": "happy",
+    "created": 1796716462.5917802,
+    "proposal": "{\"run\": \"dts-happy-a08f4897\", \"offer\": {\"supplier\": \"A\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1040, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}, \"quantity\": 200, \"total_cents\": 210000, \"approval_required\": false, \"hash\": \"c0eefed7c6c3dec26785f9673d698f71c368b1306f490564ac3e94bcbecc4b34\"}",
+    "approval": null
+  },
+  "events": [
+    {
+      "at": 1796716462.5945551,
+      "step": "begin",
+      "detail": {
+        "run": "dts-happy-a08f4897",
+        "scenario": "happy",
+        "request": "Rescue 200 M8 steel bolts by 2026-12-11. Original cost USD 2000. Allow at most 8% extra, otherwise ask a human."
+      }
+    },
+    {
+      "at": 1796716464.2673838,
+      "step": "interpret",
+      "detail": {
+        "quantity": 200,
+        "spec": "M8 steel bolts",
+        "deadline": "2026-12-11",
+        "original_total_cents": 200000,
+        "max_increase_percent": 8
+      }
+    },
+    {
+      "at": 1796716464.2993863,
+      "step": "quote-attempt",
+      "detail": {
+        "supplier": "A",
+        "attempt": 1
+      }
+    },
+    {
+      "at": 1796716464.3017957,
+      "step": "quote",
+      "detail": {
+        "vendor": "A",
+        "item": "M8 steel bolts",
+        "available": 300,
+        "each_usd": 10.4,
+        "freight_usd": 20,
+        "arrives": "2026-12-11",
+        "revision": 1
+      }
+    },
+    {
+      "at": 1796716464.3074133,
+      "step": "quote-attempt",
+      "detail": {
+        "supplier": "B",
+        "attempt": 1
+      }
+    },
+    {
+      "at": 1796716464.3107305,
+      "step": "quote",
+      "detail": {
+        "supplier_code": "B",
+        "description": "M8 steel bolts",
+        "inventory": "300",
+        "price": {
+          "cents": 1070,
+          "freight_cents": 2000
+        },
+        "delivery_date": "2026-12-11",
+        "revision": 1
+      }
+    },
+    {
+      "at": 1796716466.8590271,
+      "step": "sandbox",
+      "detail": {
+        "sandbox_id": "400e179d-91aa-43c2-9134-7e4e94c92d04",
+        "code": "def normalize(rows):\n    out = []\n    for r in rows:\n        if \"vendor\" in r:\n            out.append({\n                \"supplier\": r.get(\"vendor\"),\n                \"spec\": r.get(\"item\"),\n                \"stock\": int(r.get(\"available\", 0)),\n                \"unit_cents\": int(round(r.get(\"each_usd\", 0) * 100)),\n                \"shipping_cents\": int(round(r.get(\"freight_usd\", 0) * 100)),\n                \"delivery\": r.get(\"arrives\"),\n                \"version\": int(r.get(\"revision\", 0)),\n            })\n        else:\n            price = r.get(\"price\", {}) or {}\n            out.append({\n                \"supplier\": r.get(\"supplier_code\"),\n                \"spec\": r.get(\"description\"),\n                \"stock\": int(r.get(\"inventory\", 0)),\n                \"unit_cents\": int(price.get(\"cents\", 0)),\n                \"shipping_cents\": int(price.get(\"freight_cents\", 0)),\n                \"delivery\": r.get(\"delivery_date\"),\n                \"version\": int(r.get(\"revision\", 0)),\n            })\n    return out",
+        "exit_code": 0,
+        "offers": [
+          {
+            "supplier": "A",
+            "spec": "M8 steel bolts",
+            "stock": 300,
+            "unit_cents": 1040,
+            "shipping_cents": 2000,
+            "delivery": "2026-12-11",
+            "version": 1
+          },
+          {
+            "supplier": "B",
+            "spec": "M8 steel bolts",
+            "stock": 300,
+            "unit_cents": 1070,
+            "shipping_cents": 2000,
+            "delivery": "2026-12-11",
+            "version": 1
+          }
+        ]
+      }
+    },
+    {
+      "at": 1796716467.7303581,
+      "step": "cost",
+      "detail": {
+        "run": "dts-happy-a08f4897",
+        "offer": {
+          "supplier": "A",
+          "spec": "M8 steel bolts",
+          "stock": 300,
+          "unit_cents": 1040,
+          "shipping_cents": 2000,
+          "delivery": "2026-12-11",
+          "version": 1
+        },
+        "quantity": 200,
+        "total_cents": 210000,
+        "approval_required": false,
+        "hash": "c0eefed7c6c3dec26785f9673d698f71c368b1306f490564ac3e94bcbecc4b34"
+      }
+    },
+    {
+      "at": 1796716469.0868819,
+      "step": "explanation",
+      "detail": {
+        "explanation": "Approved because approval is not required for this purchase."
+      }
+    },
+    {
+      "at": 1796716469.1068702,
+      "step": "commit",
+      "detail": {
+        "status": "reserved",
+        "operation": "dts-happy-a08f4897:reserve",
+        "supplier": "A",
+        "quantity": 200,
+        "total_cents": 210000,
+        "proposal_hash": "c0eefed7c6c3dec26785f9673d698f71c368b1306f490564ac3e94bcbecc4b34"
+      }
+    }
+  ],
+  "reservations": [
+    {
+      "status": "reserved",
+      "operation": "dts-happy-a08f4897:reserve",
+      "supplier": "A",
+      "quantity": 200,
+      "total_cents": 210000,
+      "proposal_hash": "c0eefed7c6c3dec26785f9673d698f71c368b1306f490564ac3e94bcbecc4b34"
+    }
+  ],
+  "dts": {
+    "instance_id": "dts-happy-a08f4897",
+    "status": "COMPLETED",
+    "output": "{\"status\": \"reserved\", \"operation\": \"dts-happy-a08f4897:reserve\", \"supplier\": \"A\", \"quantity\": 200, \"total_cents\": 210000, \"proposal_hash\": \"c0eefed7c6c3dec26785f9673d698f71c368b1306f490564ac3e94bcbecc4b34\"}",
+    "custom_status": "{\"phase\": \"done\"}"
+  },
+  "history": [
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T07:54:22.506562+00:00"
+    },
+    {
+      "type": "ExecutionStartedEvent",
+      "event_id": 0,
+      "timestamp": "2026-12-08T07:54:22.506341+00:00",
+      "name": "rescue",
+      "version": null,
+      "input": "{\"run\": \"dts-happy-a08f4897\", \"engine\": \"dts\", \"scenario\": \"happy\"}",
+      "orchestration_instance": {
+        "instance_id": "dts-happy-a08f4897",
+        "execution_id": "78fa365a538745cb84fec1588afb71e7"
+      },
+      "parent_instance": null,
+      "scheduled_start_timestamp": null,
+      "parent_trace_context": {
+        "trace_parent": "00-c495deb64b804126314764526fffe5aa-09ae24d5a8b6cc6b-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "orchestration_span_id": null,
+      "tags": null
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 1,
+      "timestamp": "2026-12-08T07:54:22.514855+00:00",
+      "name": "begin",
+      "version": null,
+      "input": "{\"run\": \"dts-happy-a08f4897\", \"engine\": \"dts\", \"scenario\": \"happy\"}",
+      "parent_trace_context": {
+        "trace_parent": "00-c495deb64b804126314764526fffe5aa-09ae24d5a8b6cc6b-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T07:54:22.593527+00:00"
+    },
+    {
+      "type": "TaskCompletedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T07:54:22.592593+00:00",
+      "task_scheduled_id": 1,
+      "result": "{\"run\": \"dts-happy-a08f4897\", \"scenario\": \"happy\", \"request\": \"Rescue 200 M8 steel bolts by 2026-12-11. Original cost USD 2000. Allow at most 8% extra, otherwise ask a human.\"}"
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 2,
+      "timestamp": "2026-12-08T07:54:22.599048+00:00",
+      "name": "interpret",
+      "version": null,
+      "input": "{\"run\": \"dts-happy-a08f4897\"}",
+      "parent_trace_context": {
+        "trace_parent": "00-c495deb64b804126314764526fffe5aa-09ae24d5a8b6cc6b-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T07:54:24.270018+00:00"
+    },
+    {
+      "type": "TaskCompletedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T07:54:24.269460+00:00",
+      "task_scheduled_id": 2,
+      "result": "{\"quantity\": 200, \"spec\": \"M8 steel bolts\", \"deadline\": \"2026-12-11\", \"original_total_cents\": 200000, \"max_increase_percent\": 8}"
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 3,
+      "timestamp": "2026-12-08T07:54:24.281456+00:00",
+      "name": "quote",
+      "version": null,
+      "input": "{\"run\": \"dts-happy-a08f4897\", \"supplier\": \"A\"}",
+      "parent_trace_context": {
+        "trace_parent": "00-c495deb64b804126314764526fffe5aa-09ae24d5a8b6cc6b-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 4,
+      "timestamp": "2026-12-08T07:54:24.281460+00:00",
+      "name": "quote",
+      "version": null,
+      "input": "{\"run\": \"dts-happy-a08f4897\", \"supplier\": \"B\"}",
+      "parent_trace_context": {
+        "trace_parent": "00-c495deb64b804126314764526fffe5aa-09ae24d5a8b6cc6b-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T07:54:24.298571+00:00"
+    },
+    {
+      "type": "TaskCompletedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T07:54:24.298361+00:00",
+      "task_scheduled_id": 3,
+      "result": "{\"vendor\": \"A\", \"item\": \"M8 steel bolts\", \"available\": 300, \"each_usd\": 10.4, \"freight_usd\": 20, \"arrives\": \"2026-12-11\", \"revision\": 1}"
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T07:54:24.306847+00:00"
+    },
+    {
+      "type": "TaskCompletedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T07:54:24.306659+00:00",
+      "task_scheduled_id": 4,
+      "result": "{\"supplier_code\": \"B\", \"description\": \"M8 steel bolts\", \"inventory\": \"300\", \"price\": {\"cents\": 1070, \"freight_cents\": 2000}, \"delivery_date\": \"2026-12-11\", \"revision\": 1}"
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 5,
+      "timestamp": "2026-12-08T07:54:24.312350+00:00",
+      "name": "normalize",
+      "version": null,
+      "input": "{\"run\": \"dts-happy-a08f4897\", \"quotes\": [{\"vendor\": \"A\", \"item\": \"M8 steel bolts\", \"available\": 300, \"each_usd\": 10.4, \"freight_usd\": 20, \"arrives\": \"2026-12-11\", \"revision\": 1}, {\"supplier_code\": \"B\", \"description\": \"M8 steel bolts\", \"inventory\": \"300\", \"price\": {\"cents\": 1070, \"freight_cents\": 2000}, \"delivery_date\": \"2026-12-11\", \"revision\": 1}]}",
+      "parent_trace_context": {
+        "trace_parent": "00-c495deb64b804126314764526fffe5aa-09ae24d5a8b6cc6b-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T07:54:27.709005+00:00"
+    },
+    {
+      "type": "TaskCompletedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T07:54:27.708418+00:00",
+      "task_scheduled_id": 5,
+      "result": "{\"sandbox_id\": \"400e179d-91aa-43c2-9134-7e4e94c92d04\", \"code\": \"def normalize(rows):\\n    out = []\\n    for r in rows:\\n        if \\\"vendor\\\" in r:\\n            out.append({\\n                \\\"supplier\\\": r.get(\\\"vendor\\\"),\\n                \\\"spec\\\": r.get(\\\"item\\\"),\\n                \\\"stock\\\": int(r.get(\\\"available\\\", 0)),\\n                \\\"unit_cents\\\": int(round(r.get(\\\"each_usd\\\", 0) * 100)),\\n                \\\"shipping_cents\\\": int(round(r.get(\\\"freight_usd\\\", 0) * 100)),\\n                \\\"delivery\\\": r.get(\\\"arrives\\\"),\\n                \\\"version\\\": int(r.get(\\\"revision\\\", 0)),\\n            })\\n        else:\\n            price = r.get(\\\"price\\\", {}) or {}\\n            out.append({\\n                \\\"supplier\\\": r.get(\\\"supplier_code\\\"),\\n                \\\"spec\\\": r.get(\\\"description\\\"),\\n                \\\"stock\\\": int(r.get(\\\"inventory\\\", 0)),\\n                \\\"unit_cents\\\": int(price.get(\\\"cents\\\", 0)),\\n                \\\"shipping_cents\\\": int(price.get(\\\"freight_cents\\\", 0)),\\n                \\\"delivery\\\": r.get(\\\"delivery_date\\\"),\\n                \\\"version\\\": int(r.get(\\\"revision\\\", 0)),\\n            })\\n    return out\", \"exit_code\": 0, \"offers\": [{\"supplier\": \"A\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1040, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}, {\"supplier\": \"B\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1070, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}]}"
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 6,
+      "timestamp": "2026-12-08T07:54:27.714927+00:00",
+      "name": "cost",
+      "version": null,
+      "input": "{\"run\": \"dts-happy-a08f4897\", \"offers\": [{\"supplier\": \"A\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1040, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}, {\"supplier\": \"B\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1070, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}]}",
+      "parent_trace_context": {
+        "trace_parent": "00-c495deb64b804126314764526fffe5aa-09ae24d5a8b6cc6b-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T07:54:27.727082+00:00"
+    },
+    {
+      "type": "TaskCompletedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T07:54:27.726880+00:00",
+      "task_scheduled_id": 6,
+      "result": "{\"run\": \"dts-happy-a08f4897\", \"offer\": {\"supplier\": \"A\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1040, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}, \"quantity\": 200, \"total_cents\": 210000, \"approval_required\": false, \"hash\": \"c0eefed7c6c3dec26785f9673d698f71c368b1306f490564ac3e94bcbecc4b34\"}"
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 7,
+      "timestamp": "2026-12-08T07:54:27.733125+00:00",
+      "name": "explain",
+      "version": null,
+      "input": "{\"run\": \"dts-happy-a08f4897\", \"proposal\": {\"run\": \"dts-happy-a08f4897\", \"offer\": {\"supplier\": \"A\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1040, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}, \"quantity\": 200, \"total_cents\": 210000, \"approval_required\": false, \"hash\": \"c0eefed7c6c3dec26785f9673d698f71c368b1306f490564ac3e94bcbecc4b34\"}}",
+      "parent_trace_context": {
+        "trace_parent": "00-c495deb64b804126314764526fffe5aa-09ae24d5a8b6cc6b-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T07:54:29.085839+00:00"
+    },
+    {
+      "type": "TaskCompletedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T07:54:29.085375+00:00",
+      "task_scheduled_id": 7,
+      "result": "{\"explanation\": \"Approved because approval is not required for this purchase.\"}"
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 8,
+      "timestamp": "2026-12-08T07:54:29.091934+00:00",
+      "name": "commit",
+      "version": null,
+      "input": "{\"run\": \"dts-happy-a08f4897\", \"hash\": \"c0eefed7c6c3dec26785f9673d698f71c368b1306f490564ac3e94bcbecc4b34\"}",
+      "parent_trace_context": {
+        "trace_parent": "00-c495deb64b804126314764526fffe5aa-09ae24d5a8b6cc6b-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T07:54:29.103460+00:00"
+    },
+    {
+      "type": "TaskCompletedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T07:54:29.103258+00:00",
+      "task_scheduled_id": 8,
+      "result": "{\"status\": \"reserved\", \"operation\": \"dts-happy-a08f4897:reserve\", \"supplier\": \"A\", \"quantity\": 200, \"total_cents\": 210000, \"proposal_hash\": \"c0eefed7c6c3dec26785f9673d698f71c368b1306f490564ac3e94bcbecc4b34\"}"
+    },
+    {
+      "type": "ExecutionCompletedEvent",
+      "event_id": 9,
+      "timestamp": "2026-12-08T07:54:29.109392+00:00",
+      "orchestration_status": 1,
+      "result": "{\"status\": \"reserved\", \"operation\": \"dts-happy-a08f4897:reserve\", \"supplier\": \"A\", \"quantity\": 200, \"total_cents\": 210000, \"proposal_hash\": \"c0eefed7c6c3dec26785f9673d698f71c368b1306f490564ac3e94bcbecc4b34\"}",
+      "failure_details": null
+    }
+  ]
+}

@@ -1,0 +1,527 @@
+{
+  "run": {
+    "id": "dts-stale-851d4da1",
+    "engine": "dts",
+    "scenario": "stale",
+    "created": 1796716970.6874514,
+    "proposal": "{\"run\": \"dts-stale-851d4da1\", \"offer\": {\"supplier\": \"A\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1110, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}, \"quantity\": 200, \"total_cents\": 224000, \"approval_required\": true, \"hash\": \"e7a4aaa4d478c84d9899254cc1574df17880104c191c9e1582d9aa331fc15f99\"}",
+    "approval": "{\"hash\": \"e7a4aaa4d478c84d9899254cc1574df17880104c191c9e1582d9aa331fc15f99\", \"approved\": true}"
+  },
+  "events": [
+    {
+      "at": 1796716970.69134,
+      "step": "begin",
+      "detail": {
+        "run": "dts-stale-851d4da1",
+        "scenario": "stale",
+        "request": "Rescue 200 M8 steel bolts by 2026-12-11. Original cost USD 2000. Allow at most 8% extra, otherwise ask a human."
+      }
+    },
+    {
+      "at": 1796716972.302086,
+      "step": "interpret",
+      "detail": {
+        "quantity": 200,
+        "spec": "M8 steel bolts",
+        "deadline": "2026-12-11",
+        "original_total_cents": 200000,
+        "max_increase_percent": 8
+      }
+    },
+    {
+      "at": 1796716972.3246171,
+      "step": "quote-attempt",
+      "detail": {
+        "supplier": "A",
+        "attempt": 1
+      }
+    },
+    {
+      "at": 1796716972.3270094,
+      "step": "quote",
+      "detail": {
+        "vendor": "A",
+        "item": "M8 steel bolts",
+        "available": 300,
+        "each_usd": 11.1,
+        "freight_usd": 20,
+        "arrives": "2026-12-11",
+        "revision": 1
+      }
+    },
+    {
+      "at": 1796716972.333156,
+      "step": "quote-attempt",
+      "detail": {
+        "supplier": "B",
+        "attempt": 1
+      }
+    },
+    {
+      "at": 1796716972.3373325,
+      "step": "quote",
+      "detail": {
+        "supplier_code": "B",
+        "description": "M8 steel bolts",
+        "inventory": "300",
+        "price": {
+          "cents": 1140,
+          "freight_cents": 2000
+        },
+        "delivery_date": "2026-12-11",
+        "revision": 1
+      }
+    },
+    {
+      "at": 1796716976.6351507,
+      "step": "sandbox",
+      "detail": {
+        "sandbox_id": "ef1f26a2-33c0-4c63-986e-fffbcc6fafe9",
+        "code": "def normalize(rows):\n    out = []\n    for row in rows:\n        if 'vendor' in row:\n            supplier = row.get('vendor')\n            spec = row.get('item')\n            stock = int(row.get('available', 0))\n            unit_cents = round(float(row.get('each_usd', 0)) * 100)\n            shipping_cents = round(float(row.get('freight_usd', 0)) * 100)\n            delivery = row.get('arrives')\n            version = int(row.get('revision', 0))\n        else:\n            supplier = row.get('supplier_code')\n            spec = row.get('description')\n            stock = int(row.get('inventory', 0))\n            price = row.get('price', {}) or {}\n            unit_cents = int(price.get('cents', 0))\n            shipping_cents = int(price.get('freight_cents', 0))\n            delivery = row.get('delivery_date')\n            version = int(row.get('revision', 0))\n        out.append({\n            'supplier': supplier,\n            'spec': spec,\n            'stock': stock,\n            'unit_cents': unit_cents,\n            'shipping_cents': shipping_cents,\n            'delivery': delivery,\n            'version': version,\n        })\n    return out",
+        "exit_code": 0,
+        "offers": [
+          {
+            "supplier": "A",
+            "spec": "M8 steel bolts",
+            "stock": 300,
+            "unit_cents": 1110,
+            "shipping_cents": 2000,
+            "delivery": "2026-12-11",
+            "version": 1
+          },
+          {
+            "supplier": "B",
+            "spec": "M8 steel bolts",
+            "stock": 300,
+            "unit_cents": 1140,
+            "shipping_cents": 2000,
+            "delivery": "2026-12-11",
+            "version": 1
+          }
+        ]
+      }
+    },
+    {
+      "at": 1796716976.9797184,
+      "step": "cost",
+      "detail": {
+        "run": "dts-stale-851d4da1",
+        "offer": {
+          "supplier": "A",
+          "spec": "M8 steel bolts",
+          "stock": 300,
+          "unit_cents": 1110,
+          "shipping_cents": 2000,
+          "delivery": "2026-12-11",
+          "version": 1
+        },
+        "quantity": 200,
+        "total_cents": 224000,
+        "approval_required": true,
+        "hash": "e7a4aaa4d478c84d9899254cc1574df17880104c191c9e1582d9aa331fc15f99"
+      }
+    },
+    {
+      "at": 1796716978.3273838,
+      "step": "explanation",
+      "detail": {
+        "explanation": "Approval is required before this purchase can be finalized."
+      }
+    },
+    {
+      "at": 1796716979.3840594,
+      "step": "approval",
+      "detail": {
+        "hash": "e7a4aaa4d478c84d9899254cc1574df17880104c191c9e1582d9aa331fc15f99",
+        "approved": true
+      }
+    }
+  ],
+  "reservations": [],
+  "dts": {
+    "instance_id": "dts-stale-851d4da1",
+    "status": "FAILED",
+    "output": null,
+    "custom_status": "{\"phase\": \"committing\", \"proposal\": {\"run\": \"dts-stale-851d4da1\", \"offer\": {\"supplier\": \"A\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1110, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}, \"quantity\": 200, \"total_cents\": 224000, \"approval_required\": true, \"hash\": \"e7a4aaa4d478c84d9899254cc1574df17880104c191c9e1582d9aa331fc15f99\"}}"
+  },
+  "history": [
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:02:50.612418+00:00"
+    },
+    {
+      "type": "ExecutionStartedEvent",
+      "event_id": 0,
+      "timestamp": "2026-12-08T08:02:50.612207+00:00",
+      "name": "rescue",
+      "version": null,
+      "input": "{\"run\": \"dts-stale-851d4da1\", \"engine\": \"dts\", \"scenario\": \"stale\"}",
+      "orchestration_instance": {
+        "instance_id": "dts-stale-851d4da1",
+        "execution_id": "f2a103b0796d4782852980155547add9"
+      },
+      "parent_instance": null,
+      "scheduled_start_timestamp": null,
+      "parent_trace_context": {
+        "trace_parent": "00-5d8d78f46ce4c776dc82fb4f8c4cc89b-110bf16c1b25da77-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "orchestration_span_id": null,
+      "tags": null
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 1,
+      "timestamp": "2026-12-08T08:02:50.623539+00:00",
+      "name": "begin",
+      "version": null,
+      "input": "{\"run\": \"dts-stale-851d4da1\", \"engine\": \"dts\", \"scenario\": \"stale\"}",
+      "parent_trace_context": {
+        "trace_parent": "00-5d8d78f46ce4c776dc82fb4f8c4cc89b-110bf16c1b25da77-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:02:50.690608+00:00"
+    },
+    {
+      "type": "TaskCompletedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:02:50.690428+00:00",
+      "task_scheduled_id": 1,
+      "result": "{\"run\": \"dts-stale-851d4da1\", \"scenario\": \"stale\", \"request\": \"Rescue 200 M8 steel bolts by 2026-12-11. Original cost USD 2000. Allow at most 8% extra, otherwise ask a human.\"}"
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 2,
+      "timestamp": "2026-12-08T08:02:50.695664+00:00",
+      "name": "interpret",
+      "version": null,
+      "input": "{\"run\": \"dts-stale-851d4da1\"}",
+      "parent_trace_context": {
+        "trace_parent": "00-5d8d78f46ce4c776dc82fb4f8c4cc89b-110bf16c1b25da77-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:02:52.305969+00:00"
+    },
+    {
+      "type": "TaskCompletedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:02:52.305730+00:00",
+      "task_scheduled_id": 2,
+      "result": "{\"quantity\": 200, \"spec\": \"M8 steel bolts\", \"deadline\": \"2026-12-11\", \"original_total_cents\": 200000, \"max_increase_percent\": 8}"
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 3,
+      "timestamp": "2026-12-08T08:02:52.311323+00:00",
+      "name": "quote",
+      "version": null,
+      "input": "{\"run\": \"dts-stale-851d4da1\", \"supplier\": \"A\"}",
+      "parent_trace_context": {
+        "trace_parent": "00-5d8d78f46ce4c776dc82fb4f8c4cc89b-110bf16c1b25da77-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 4,
+      "timestamp": "2026-12-08T08:02:52.311326+00:00",
+      "name": "quote",
+      "version": null,
+      "input": "{\"run\": \"dts-stale-851d4da1\", \"supplier\": \"B\"}",
+      "parent_trace_context": {
+        "trace_parent": "00-5d8d78f46ce4c776dc82fb4f8c4cc89b-110bf16c1b25da77-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:02:52.325810+00:00"
+    },
+    {
+      "type": "TaskCompletedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:02:52.325673+00:00",
+      "task_scheduled_id": 3,
+      "result": "{\"vendor\": \"A\", \"item\": \"M8 steel bolts\", \"available\": 300, \"each_usd\": 11.1, \"freight_usd\": 20, \"arrives\": \"2026-12-11\", \"revision\": 1}"
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:02:52.337429+00:00"
+    },
+    {
+      "type": "TaskCompletedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:02:52.337304+00:00",
+      "task_scheduled_id": 4,
+      "result": "{\"supplier_code\": \"B\", \"description\": \"M8 steel bolts\", \"inventory\": \"300\", \"price\": {\"cents\": 1140, \"freight_cents\": 2000}, \"delivery_date\": \"2026-12-11\", \"revision\": 1}"
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 5,
+      "timestamp": "2026-12-08T08:02:52.342283+00:00",
+      "name": "normalize",
+      "version": null,
+      "input": "{\"run\": \"dts-stale-851d4da1\", \"quotes\": [{\"vendor\": \"A\", \"item\": \"M8 steel bolts\", \"available\": 300, \"each_usd\": 11.1, \"freight_usd\": 20, \"arrives\": \"2026-12-11\", \"revision\": 1}, {\"supplier_code\": \"B\", \"description\": \"M8 steel bolts\", \"inventory\": \"300\", \"price\": {\"cents\": 1140, \"freight_cents\": 2000}, \"delivery_date\": \"2026-12-11\", \"revision\": 1}]}",
+      "parent_trace_context": {
+        "trace_parent": "00-5d8d78f46ce4c776dc82fb4f8c4cc89b-110bf16c1b25da77-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:02:56.958961+00:00"
+    },
+    {
+      "type": "TaskCompletedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:02:56.958741+00:00",
+      "task_scheduled_id": 5,
+      "result": "{\"sandbox_id\": \"ef1f26a2-33c0-4c63-986e-fffbcc6fafe9\", \"code\": \"def normalize(rows):\\n    out = []\\n    for row in rows:\\n        if 'vendor' in row:\\n            supplier = row.get('vendor')\\n            spec = row.get('item')\\n            stock = int(row.get('available', 0))\\n            unit_cents = round(float(row.get('each_usd', 0)) * 100)\\n            shipping_cents = round(float(row.get('freight_usd', 0)) * 100)\\n            delivery = row.get('arrives')\\n            version = int(row.get('revision', 0))\\n        else:\\n            supplier = row.get('supplier_code')\\n            spec = row.get('description')\\n            stock = int(row.get('inventory', 0))\\n            price = row.get('price', {}) or {}\\n            unit_cents = int(price.get('cents', 0))\\n            shipping_cents = int(price.get('freight_cents', 0))\\n            delivery = row.get('delivery_date')\\n            version = int(row.get('revision', 0))\\n        out.append({\\n            'supplier': supplier,\\n            'spec': spec,\\n            'stock': stock,\\n            'unit_cents': unit_cents,\\n            'shipping_cents': shipping_cents,\\n            'delivery': delivery,\\n            'version': version,\\n        })\\n    return out\", \"exit_code\": 0, \"offers\": [{\"supplier\": \"A\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1110, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}, {\"supplier\": \"B\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1140, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}]}"
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 6,
+      "timestamp": "2026-12-08T08:02:56.966314+00:00",
+      "name": "cost",
+      "version": null,
+      "input": "{\"run\": \"dts-stale-851d4da1\", \"offers\": [{\"supplier\": \"A\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1110, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}, {\"supplier\": \"B\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1140, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}]}",
+      "parent_trace_context": {
+        "trace_parent": "00-5d8d78f46ce4c776dc82fb4f8c4cc89b-110bf16c1b25da77-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:02:56.979056+00:00"
+    },
+    {
+      "type": "TaskCompletedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:02:56.978917+00:00",
+      "task_scheduled_id": 6,
+      "result": "{\"run\": \"dts-stale-851d4da1\", \"offer\": {\"supplier\": \"A\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1110, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}, \"quantity\": 200, \"total_cents\": 224000, \"approval_required\": true, \"hash\": \"e7a4aaa4d478c84d9899254cc1574df17880104c191c9e1582d9aa331fc15f99\"}"
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 7,
+      "timestamp": "2026-12-08T08:02:56.989221+00:00",
+      "name": "explain",
+      "version": null,
+      "input": "{\"run\": \"dts-stale-851d4da1\", \"proposal\": {\"run\": \"dts-stale-851d4da1\", \"offer\": {\"supplier\": \"A\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1110, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}, \"quantity\": 200, \"total_cents\": 224000, \"approval_required\": true, \"hash\": \"e7a4aaa4d478c84d9899254cc1574df17880104c191c9e1582d9aa331fc15f99\"}}",
+      "parent_trace_context": {
+        "trace_parent": "00-5d8d78f46ce4c776dc82fb4f8c4cc89b-110bf16c1b25da77-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:02:58.328995+00:00"
+    },
+    {
+      "type": "TaskCompletedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:02:58.328777+00:00",
+      "task_scheduled_id": 7,
+      "result": "{\"explanation\": \"Approval is required before this purchase can be finalized.\"}"
+    },
+    {
+      "type": "TimerCreatedEvent",
+      "event_id": 8,
+      "timestamp": "2026-12-08T08:02:58.335152+00:00",
+      "fire_at": "2026-12-08T08:22:58.328995+00:00"
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:03:02.693208+00:00"
+    },
+    {
+      "type": "EventRaisedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:03:02.692956+00:00",
+      "name": "approval",
+      "input": "{\"hash\": \"e7a4aaa4d478c84d9899254cc1574df17880104c191c9e1582d9aa331fc15f99\", \"approved\": true}"
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 9,
+      "timestamp": "2026-12-08T08:03:02.700399+00:00",
+      "name": "commit",
+      "version": null,
+      "input": "{\"run\": \"dts-stale-851d4da1\", \"hash\": \"e7a4aaa4d478c84d9899254cc1574df17880104c191c9e1582d9aa331fc15f99\"}",
+      "parent_trace_context": {
+        "trace_parent": "00-5d8d78f46ce4c776dc82fb4f8c4cc89b-110bf16c1b25da77-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:03:02.710823+00:00"
+    },
+    {
+      "type": "TaskFailedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:03:02.710617+00:00",
+      "task_scheduled_id": 9,
+      "failure_details": {
+        "message": "HTTP Error 409: Conflict",
+        "error_type": "urllib.error.HTTPError",
+        "stack_trace": "  File \"/opt/python/3/lib/python3.13/site-packages/durabletask/worker.py\", line 1415, in _execute_activity\n    result = executor.execute(\n        instance_id, req.name, req.taskId, req.input.value\n    )\n  File \"/opt/python/3/lib/python3.13/site-packages/durabletask/worker.py\", line 3439, in execute\n    activity_output = fn(ctx, activity_input)\n  File \"/app/dts.py\", line 57, in commit\n    return invoke(\"commit\", data)\n  File \"/app/dts.py\", line 28, in invoke\n    with urlopen(req, timeout=240) as response:\n         ~~~~~~~^^^^^^^^^^^^^^^^^^\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 189, in urlopen\n    return opener.open(url, data, timeout)\n           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 495, in open\n    response = meth(req, response)\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 604, in http_response\n    response = self.parent.error(\n        'http', request, response, code, msg, hdrs)\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 533, in error\n    return self._call_chain(*args)\n           ~~~~~~~~~~~~~~~~^^^^^^^\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 466, in _call_chain\n    result = func(*args)\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 613, in http_error_default\n    raise HTTPError(req.full_url, code, msg, hdrs, fp)\n",
+        "inner_failure": null,
+        "properties": null
+      }
+    },
+    {
+      "type": "TimerCreatedEvent",
+      "event_id": 10,
+      "timestamp": "2026-12-08T08:03:02.716375+00:00",
+      "fire_at": "2026-12-08T08:03:04.710823+00:00"
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:03:04.721771+00:00"
+    },
+    {
+      "type": "TimerFiredEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:03:02.716373+00:00",
+      "fire_at": "2026-12-08T08:03:04.710823+00:00",
+      "timer_id": 10
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 9,
+      "timestamp": "2026-12-08T08:03:04.729234+00:00",
+      "name": "commit",
+      "version": null,
+      "input": "{\"run\": \"dts-stale-851d4da1\", \"hash\": \"e7a4aaa4d478c84d9899254cc1574df17880104c191c9e1582d9aa331fc15f99\"}",
+      "parent_trace_context": {
+        "trace_parent": "00-5d8d78f46ce4c776dc82fb4f8c4cc89b-110bf16c1b25da77-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:03:04.738220+00:00"
+    },
+    {
+      "type": "TaskFailedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:03:04.738046+00:00",
+      "task_scheduled_id": 9,
+      "failure_details": {
+        "message": "HTTP Error 409: Conflict",
+        "error_type": "urllib.error.HTTPError",
+        "stack_trace": "  File \"/opt/python/3/lib/python3.13/site-packages/durabletask/worker.py\", line 1415, in _execute_activity\n    result = executor.execute(\n        instance_id, req.name, req.taskId, req.input.value\n    )\n  File \"/opt/python/3/lib/python3.13/site-packages/durabletask/worker.py\", line 3439, in execute\n    activity_output = fn(ctx, activity_input)\n  File \"/app/dts.py\", line 57, in commit\n    return invoke(\"commit\", data)\n  File \"/app/dts.py\", line 28, in invoke\n    with urlopen(req, timeout=240) as response:\n         ~~~~~~~^^^^^^^^^^^^^^^^^^\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 189, in urlopen\n    return opener.open(url, data, timeout)\n           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 495, in open\n    response = meth(req, response)\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 604, in http_response\n    response = self.parent.error(\n        'http', request, response, code, msg, hdrs)\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 533, in error\n    return self._call_chain(*args)\n           ~~~~~~~~~~~~~~~~^^^^^^^\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 466, in _call_chain\n    result = func(*args)\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 613, in http_error_default\n    raise HTTPError(req.full_url, code, msg, hdrs, fp)\n",
+        "inner_failure": null,
+        "properties": null
+      }
+    },
+    {
+      "type": "TimerCreatedEvent",
+      "event_id": 11,
+      "timestamp": "2026-12-08T08:03:04.743502+00:00",
+      "fire_at": "2026-12-08T08:03:06.738220+00:00"
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:03:06.738429+00:00"
+    },
+    {
+      "type": "TimerFiredEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:03:04.743500+00:00",
+      "fire_at": "2026-12-08T08:03:06.738220+00:00",
+      "timer_id": 11
+    },
+    {
+      "type": "TaskScheduledEvent",
+      "event_id": 9,
+      "timestamp": "2026-12-08T08:03:06.749079+00:00",
+      "name": "commit",
+      "version": null,
+      "input": "{\"run\": \"dts-stale-851d4da1\", \"hash\": \"e7a4aaa4d478c84d9899254cc1574df17880104c191c9e1582d9aa331fc15f99\"}",
+      "parent_trace_context": {
+        "trace_parent": "00-5d8d78f46ce4c776dc82fb4f8c4cc89b-110bf16c1b25da77-00",
+        "span_id": "",
+        "trace_state": null
+      },
+      "tags": null
+    },
+    {
+      "type": "OrchestratorStartedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:03:06.761504+00:00"
+    },
+    {
+      "type": "TaskFailedEvent",
+      "event_id": -1,
+      "timestamp": "2026-12-08T08:03:06.761310+00:00",
+      "task_scheduled_id": 9,
+      "failure_details": {
+        "message": "HTTP Error 409: Conflict",
+        "error_type": "urllib.error.HTTPError",
+        "stack_trace": "  File \"/opt/python/3/lib/python3.13/site-packages/durabletask/worker.py\", line 1415, in _execute_activity\n    result = executor.execute(\n        instance_id, req.name, req.taskId, req.input.value\n    )\n  File \"/opt/python/3/lib/python3.13/site-packages/durabletask/worker.py\", line 3439, in execute\n    activity_output = fn(ctx, activity_input)\n  File \"/app/dts.py\", line 57, in commit\n    return invoke(\"commit\", data)\n  File \"/app/dts.py\", line 28, in invoke\n    with urlopen(req, timeout=240) as response:\n         ~~~~~~~^^^^^^^^^^^^^^^^^^\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 189, in urlopen\n    return opener.open(url, data, timeout)\n           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 495, in open\n    response = meth(req, response)\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 604, in http_response\n    response = self.parent.error(\n        'http', request, response, code, msg, hdrs)\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 533, in error\n    return self._call_chain(*args)\n           ~~~~~~~~~~~~~~~~^^^^^^^\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 466, in _call_chain\n    result = func(*args)\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 613, in http_error_default\n    raise HTTPError(req.full_url, code, msg, hdrs, fp)\n",
+        "inner_failure": null,
+        "properties": null
+      }
+    },
+    {
+      "type": "ExecutionCompletedEvent",
+      "event_id": 12,
+      "timestamp": "2026-12-08T08:03:06.768789+00:00",
+      "orchestration_status": 3,
+      "result": "dts-stale-851d4da1: Activity task #9 failed: HTTP Error 409: Conflict",
+      "failure_details": {
+        "message": "dts-stale-851d4da1: Activity task #9 failed: HTTP Error 409: Conflict",
+        "error_type": "durabletask.task.TaskFailedError",
+        "stack_trace": "  File \"/opt/python/3/lib/python3.13/site-packages/durabletask/worker.py\", line 2417, in execute\n    self.process_event(ctx, new_event)\n    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^\n  File \"/opt/python/3/lib/python3.13/site-packages/durabletask/worker.py\", line 2884, in process_event\n    ctx.resume()\n    ~~~~~~~~~~^^\n  File \"/opt/python/3/lib/python3.13/site-packages/durabletask/worker.py\", line 1653, in resume\n    next_task = self._generator.throw(self._previous_task.get_exception())\n  File \"/app/dts.py\", line 85, in rescue\n    result = yield ctx.call_activity(commit, input={\"run\": run, \"hash\": proposal[\"hash\"]},\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n                                     retry_policy=retry)\n                                     ^^^^^^^^^^^^^^^^^^^\n",
+        "inner_failure": {
+          "message": "HTTP Error 409: Conflict",
+          "error_type": "urllib.error.HTTPError",
+          "stack_trace": "  File \"/opt/python/3/lib/python3.13/site-packages/durabletask/worker.py\", line 1415, in _execute_activity\n    result = executor.execute(\n        instance_id, req.name, req.taskId, req.input.value\n    )\n  File \"/opt/python/3/lib/python3.13/site-packages/durabletask/worker.py\", line 3439, in execute\n    activity_output = fn(ctx, activity_input)\n  File \"/app/dts.py\", line 57, in commit\n    return invoke(\"commit\", data)\n  File \"/app/dts.py\", line 28, in invoke\n    with urlopen(req, timeout=240) as response:\n         ~~~~~~~^^^^^^^^^^^^^^^^^^\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 189, in urlopen\n    return opener.open(url, data, timeout)\n           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 495, in open\n    response = meth(req, response)\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 604, in http_response\n    response = self.parent.error(\n        'http', request, response, code, msg, hdrs)\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 533, in error\n    return self._call_chain(*args)\n           ~~~~~~~~~~~~~~~~^^^^^^^\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 466, in _call_chain\n    result = func(*args)\n  File \"/opt/python/3/lib/python3.13/urllib/request.py\", line 613, in http_error_default\n    raise HTTPError(req.full_url, code, msg, hdrs, fp)\n",
+          "inner_failure": null,
+          "properties": null
+        },
+        "properties": null
+      }
+    }
+  ]
+}

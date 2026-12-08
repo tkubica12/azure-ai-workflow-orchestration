@@ -1,0 +1,2655 @@
+<!doctype html>
+<html lang="en" data-default-accent="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rescue the order: two ways to orchestrate AI on Azure</title>
+<meta name="description" content="A visual, executable comparison of Azure Logic Apps Automation and the Durable Task SDK with real Azure run evidence.">
+<!-- Stable key for read-progress storage. Keep it if this document may be
+     served from more than one path; delete it and the pathname is used. -->
+<meta name="doc-id" content="azure-order-rescue">
+<!--
+html-docs runtime: MIT License
+Copyright (c) 2026 Tomáš Kubica
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+
+<!-- 1. Theme bootstrap. Must be the first script in <head>. -->
+<script data-doc-bootstrap>
+/* Inline in the head before styles with sync-head.js. No deferred bootstrap. */
+(() => {
+  "use strict";
+  const root = document.documentElement;
+  const params = new URLSearchParams(location.search);
+  const id = document.querySelector('meta[name="doc-id"]')?.content ||
+    location.pathname.replace(/\.standalone(?=\.html$)/i, "");
+  const prefix = "html-docs:" + id + ":";
+  const choices = { theme: ["light", "dark"], accent: ["blue", "red", "green", "yellow"],
+    "print-theme": ["light", "dark"] };
+  const read = (name) => {
+    try { return localStorage.getItem(prefix + name); }
+    catch { return null; /* Storage may be unavailable for local files. */ }
+  };
+  const write = (name, value) => {
+    try { localStorage.setItem(prefix + name, value); }
+    catch { /* The current view still works without persistence. */ }
+  };
+  function refresh() {
+    for (const name of Object.keys(choices)) {
+      const current = root.getAttribute("data-" + name);
+      const next = choices[name][(choices[name].indexOf(current) + 1) % choices[name].length];
+      document.querySelectorAll('[data-action="toggle-' + name + '"]').forEach(button => {
+        button.textContent = name === "print-theme" ? "PDF theme: " + (current === "dark" ? "Dark" : "Light") :
+          name === "theme" ? (next === "dark" ? "Dark" : "Light") :
+          "Accent: " + current[0].toUpperCase() + current.slice(1);
+        button.setAttribute("aria-label", name === "print-theme" ? "PDF theme: " + current + ". Switch to " + next :
+          name === "theme" ? "Switch to " + next + " theme" :
+          "Accent: " + current + ". Switch to " + next);
+      });
+    }
+  }
+  for (const [name, values] of Object.entries(choices)) {
+    const fallback = name === "theme" && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : values[0];
+    const value = [params.get(name), read(name),
+      root.getAttribute(name === "print-theme" ? "data-print-theme" : "data-default-" + name), fallback]
+      .map(candidate => name === "accent" && candidate === "orange" ? "red" : candidate)
+      .find(candidate => values.includes(candidate));
+    root.setAttribute("data-" + name, value);
+  }
+  root.classList.add("js");
+  if (["slides", "sheet"].includes(params.get("view"))) root.setAttribute("data-view", params.get("view"));
+
+  // Print what is on screen. data-print selects the matching print stylesheet.
+  const printTarget = () => {
+    if (document.querySelector(".deck-stage")) return "slides";
+    const view = root.getAttribute("data-view");
+    if (view === "slides" || (view === "sheet" && document.querySelector(".sheet"))) return view;
+    return document.querySelector(".doc") || !document.querySelector(".sheet") ? "read" : "sheet";
+  };
+  let printing = null;
+  addEventListener("beforeprint", () => {
+    if (root.hasAttribute("data-print")) return; // Set by an automated export.
+    const target = printTarget();
+    printing = document.title;
+    root.setAttribute("data-print", target);
+    // The browser proposes the title as the PDF file name.
+    if (target !== "read" && document.querySelector(".doc")) {
+      document.title += target === "slides" ? " - Slides" : " - Sheet";
+    }
+  });
+  addEventListener("afterprint", () => {
+    if (printing === null) return;
+    root.removeAttribute("data-print");
+    document.title = printing;
+    printing = null;
+  });
+
+  // Keep the display awake while presenting, like presentation software does.
+  let lock = null;
+  let awake = false;
+  async function holdScreen() {
+    if (!awake || lock || document.visibilityState !== "visible" || !navigator.wakeLock) return;
+    try {
+      const sentinel = await navigator.wakeLock.request("screen");
+      if (!awake || lock) { sentinel.release(); return; }
+      lock = sentinel;
+      root.setAttribute("data-awake", "");
+      sentinel.addEventListener("release", () => {
+        if (lock !== sentinel) return;
+        lock = null;
+        root.removeAttribute("data-awake");
+      });
+    } catch { /* Denied by battery saver or an embedding policy; retried on input. */ }
+  }
+  function keepAwake(on) {
+    awake = !!on;
+    if (awake) holdScreen();
+    else if (lock) lock.release();
+  }
+  // The browser drops the lock when the tab is hidden; some require a gesture.
+  document.addEventListener("visibilitychange", holdScreen);
+  document.addEventListener("pointerdown", holdScreen);
+  document.addEventListener("keydown", holdScreen);
+
+  window.HtmlDocs = { read, write, refresh, keepAwake };
+  document.addEventListener("DOMContentLoaded", refresh);
+  document.addEventListener("click", event => {
+    if (event.target.closest('[data-action="print"]')) window.print();
+  });
+  document.addEventListener("click", event => {
+    const button = event.target.closest('[data-action="toggle-theme"], [data-action="toggle-accent"], [data-action="toggle-print-theme"]');
+    if (!button) return;
+    const name = button.getAttribute("data-action").slice(7);
+    const values = choices[name];
+    const next = values[(values.indexOf(root.getAttribute("data-" + name)) + 1) % values.length];
+    root.setAttribute("data-" + name, next);
+    write(name, next);
+    // Replace a URL override too, so reloading preserves a deliberate change.
+    const url = new URL(location.href);
+    if (url.searchParams.has(name)) {
+      url.searchParams.set(name, next);
+      history.replaceState(null, "", url.href);
+    }
+    refresh();
+  });
+})();
+</script>
+
+<!-- 2. Canonical design tokens. Copied verbatim from assets/tokens.css.
+     Never edit these values in a page. -->
+<style data-doc-tokens>
+/* Canonical tokens. Inline with sync-head.js; one accent family at a time. */
+:root {
+  color-scheme: light;
+  --bg: #fafafa; --surface: #ffffff; --surface-2: #f2f2f2; --surface-3: #e8e8e8;
+  --border: #dedede; --border-strong: #b8b8b8;
+  --text: #161616; --text-muted: #565656; --text-faint: #686868;
+  --accent-light: #006da0; --accent-dark: #00a4ef;
+  --accent: var(--accent-light);
+  --accent-strong: var(--accent);
+  --accent-quiet: var(--accent);
+  --accent-soft: color-mix(in srgb, var(--accent) 9%, var(--bg));
+  --accent-border: color-mix(in srgb, var(--accent) 36%, var(--bg));
+  --warn: var(--accent); --warn-soft: var(--accent-soft); --warn-border: var(--accent-border);
+  --code-bg: var(--surface-2); --code-border: var(--border);
+  --focus: var(--accent);
+  --shadow-1: 0 1px 2px rgba(0,0,0,.04);
+  --shadow-2: 0 2px 4px rgba(0,0,0,.04), 0 12px 28px rgba(0,0,0,.06);
+  --radius: 10px; --radius-sm: 6px; --canvas: 1160px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", ui-monospace, Consolas, "SF Mono", "Liberation Mono", Menlo, monospace;
+}
+/* Screen theme and print theme are independent; print stays light by default. */
+@media screen {
+  [data-theme="dark"], :root:not([data-theme])[data-default-theme="dark"] {
+    color-scheme: dark;
+    --bg: #101010; --surface: #191919; --surface-2: #232323; --surface-3: #2c2c2c;
+    --border: #363636; --border-strong: #595959;
+    --text: #f2f2f2; --text-muted: #b5b5b5; --text-faint: #a0a0a0;
+    --accent: var(--accent-dark);
+    --shadow-1: 0 1px 2px rgba(0,0,0,.3);
+    --shadow-2: 0 2px 4px rgba(0,0,0,.3), 0 12px 28px rgba(0,0,0,.4);
+  }
+}
+@media print {
+  :root[data-print-theme="dark"] {
+    color-scheme: dark;
+    --bg: #101010; --surface: #191919; --surface-2: #232323; --surface-3: #2c2c2c;
+    --border: #363636; --border-strong: #595959;
+    --text: #f2f2f2; --text-muted: #b5b5b5; --text-faint: #a0a0a0;
+    --accent: var(--accent-dark);
+    --shadow-1: 0 1px 2px rgba(0,0,0,.3);
+    --shadow-2: 0 2px 4px rgba(0,0,0,.3), 0 12px 28px rgba(0,0,0,.4);
+  }
+}
+[data-accent="red"], :root:not([data-accent])[data-default-accent="red"],
+[data-accent="orange"], :root:not([data-accent])[data-default-accent="orange"] {
+  --accent-light: #bc3a16; --accent-dark: #f25022;
+}
+[data-accent="green"], :root:not([data-accent])[data-default-accent="green"] {
+  --accent-light: #4c7100; --accent-dark: #7fba00;
+}
+[data-accent="yellow"], :root:not([data-accent])[data-default-accent="yellow"] {
+  --accent-light: #805b00; --accent-dark: #ffb900;
+}
+</style>
+
+<!-- 3. Shared assets. Adjust the relative path to the assets folder.
+     sheet.css/js serve an optional companion sheet; keep them either way. -->
+<style>
+/* =========================================================================
+   html-docs / article runtime
+   Shared stylesheet for dynamic articles. Never edit per page.
+
+   Requires canonical tokens inline in the head. Presentation is in slides.css.
+   ========================================================================= */
+
+/* ---------- base ---------------------------------------------------- */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  padding: 0 24px 96px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 1.62;
+  counter-reset: card;
+}
+
+.doc {
+  max-width: var(--canvas);
+  margin: 0 auto;
+}
+
+p { margin: 0 0 1em; }
+p:last-child { margin-bottom: 0; }
+
+a {
+  color: var(--accent);
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+}
+a:hover { color: var(--accent-strong); }
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+h1, h2, h3, h4 { line-height: 1.24; font-weight: 650; }
+
+hr { border: 0; border-top: 1px solid var(--border); margin: 40px 0; }
+
+ul, ol { margin: 0 0 1em; padding-left: 1.3em; }
+li { margin: 0.28em 0; }
+
+strong { font-weight: 650; }
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+:not(pre) > code {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.08em 0.34em;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0 0 1em;
+  font-size: 0.96em;
+}
+th, td {
+  text-align: left;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+th {
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+/* ---------- controls bar -------------------------------------------- */
+
+.controls {
+  position: fixed;
+  top: 12px;
+  right: 16px;
+  z-index: 40;
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: var(--shadow-1);
+  backdrop-filter: blur(8px);
+}
+
+.ctrl {
+  font: inherit;
+  font-size: 0.78rem;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.ctrl:hover { background: var(--surface-2); color: var(--text); }
+.ctrl[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+}
+
+/* ---------- header, nav, toc ---------------------------------------- */
+
+.doc-header { padding: 84px 0 8px; }
+
+.eyebrow {
+  margin: 0 0 14px;
+  font-size: 0.74rem;
+  font-weight: 620;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.doc-header h1 {
+  margin: 0 0 14px;
+  font-size: clamp(2.1rem, 4.6vw, 3.1rem);
+  letter-spacing: -0.02em;
+}
+
+.subtitle {
+  margin: 0 0 14px;
+  max-width: 74ch;
+  font-size: 1.14rem;
+  color: var(--text-muted);
+}
+
+.meta {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-faint);
+}
+
+.doc-nav, .doc-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: 18px 0;
+  font-size: 0.9rem;
+}
+.doc-nav { border-bottom: 1px solid var(--border); margin-bottom: 44px; }
+.doc-footer {
+  border-top: 1px solid var(--border);
+  margin-top: 64px;
+  color: var(--text-muted);
+}
+
+.toc {
+  margin: 0 0 48px;
+  padding: 20px 24px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.toc-label {
+  margin: 0 0 10px;
+  font-size: 0.72rem;
+  font-weight: 620;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.toc ol { margin: 0; padding-left: 1.2em; }
+.toc li { margin: 0.2em 0; }
+
+/* ---------- chapter -------------------------------------------------- */
+
+.chapter { margin: 0 0 56px; }
+
+.chapter-label {
+  margin: 0 0 20px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.76rem;
+  font-weight: 620;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* ---------- card ------------------------------------------------------ */
+
+.card {
+  margin: 0 0 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+}
+.card:last-child { margin-bottom: 0; }
+.card[data-open] { box-shadow: var(--shadow-2); }
+
+.card:not(.card--lead) { counter-increment: card; }
+
+.card-head { margin: 0; font-size: 1rem; }
+
+.card-toggle {
+  display: grid;
+  grid-template-columns: 46px 1fr 18px 24px;
+  align-items: start;
+  gap: 12px;
+  width: 100%;
+  padding: 18px 20px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.card-toggle:hover { background: var(--surface-2); }
+
+.card-num {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  padding-top: 0.34em;
+}
+.card:not(.card--lead) .card-num:empty::before {
+  content: counter(card, decimal-leading-zero);
+}
+.card--lead .card-toggle { grid-template-columns: 46px 1fr 18px 24px; }
+
+/* Read marker. Space is reserved whether or not the card is marked, so
+   marking one never shifts the layout. Unread is invisible until the head is
+   hovered, which hints that the mark exists without decorating every row. */
+.card-read {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  margin-top: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+.card-head:hover .card-read { opacity: 0.3; }
+.card[data-read="true"] .card-read,
+.card[data-read="true"] .card-head:hover .card-read {
+  opacity: 1;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+/* Drawn rather than typed: a check glyph in this range reads as an emoji to
+   text extractors, and drawing it keeps the weight matched to the border. */
+.card[data-read="true"] .card-read::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 2px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--accent);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(42deg);
+}
+
+.card-titles { display: block; min-width: 0; }
+
+.card-title {
+  display: block;
+  font-size: 1.22rem;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+}
+
+.card-sub {
+  display: block;
+  margin-top: 5px;
+  font-size: 0.96rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.card-mark {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  margin-top: 4px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+}
+.card-mark::before, .card-mark::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 9px;
+  height: 1.5px;
+  background: currentColor;
+  transform: translate(-50%, -50%);
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+.card-mark::after { transform: translate(-50%, -50%) rotate(90deg); }
+.card[data-open] .card-mark { border-color: var(--accent-border); color: var(--accent); }
+.card[data-open] .card-mark::after { opacity: 0; transform: translate(-50%, -50%) rotate(0deg); }
+
+.card-body { padding: 0 20px 22px 78px; }
+
+.js .card-body { display: none; }
+.js .card[data-open] > .card-body { display: block; animation: doc-open 0.18s ease; }
+
+@keyframes doc-open {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.card-body > h4 {
+  margin: 26px 0 10px;
+  font-size: 1.02rem;
+  letter-spacing: 0.01em;
+}
+.card-body > h4:first-child { margin-top: 0; }
+
+/* ---------- reveal ---------------------------------------------------- */
+
+.reveal {
+  margin: 20px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.reveal-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 16px;
+  font: inherit;
+  font-size: 0.98rem;
+  text-align: left;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.reveal-toggle::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.18s ease;
+}
+.reveal[data-open] > .reveal-toggle::before { transform: rotate(45deg); }
+.reveal-toggle:hover { background: var(--surface-3); }
+
+.reveal-body {
+  padding: 2px 16px 16px 33px;
+  font-size: 1rem;
+}
+.js .reveal-body { display: none; }
+.js .reveal[data-open] > .reveal-body { display: block; animation: doc-open 0.18s ease; }
+
+/* ---------- tabs ------------------------------------------------------ */
+
+.tabs { margin: 22px 0; }
+
+.tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: -1px;
+}
+
+.tablist [role="tab"] {
+  font: inherit;
+  font-size: 0.92rem;
+  padding: 9px 15px;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  cursor: pointer;
+}
+.tablist [role="tab"]:hover { color: var(--text); background: var(--surface-2); }
+.tablist [role="tab"][aria-selected="true"] {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  border-bottom-color: var(--accent-soft);
+  font-weight: 600;
+}
+
+.tabpanel {
+  padding: 18px 20px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) var(--radius-sm);
+}
+
+html:not(.js) .tablist { display: none; }
+html:not(.js) .tabpanel[hidden] { display: block; }
+html:not(.js) .tabpanel { margin-bottom: 8px; border-radius: var(--radius-sm); }
+html:not(.js) .tabpanel[data-tab-label]::before {
+  content: attr(data-tab-label);
+  display: block;
+  margin-bottom: 10px;
+  font-size: 0.74rem;
+  font-weight: 620;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+}
+
+/* ---------- detail grid ---------------------------------------------- */
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 22px 0;
+}
+
+.detail-tile {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.detail-open {
+  display: block;
+  width: 100%;
+  padding: 16px 18px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.detail-open:hover { background: var(--surface-3); }
+
+.detail-title {
+  display: block;
+  font-size: 1.02rem;
+  font-weight: 620;
+  margin-bottom: 5px;
+}
+.detail-summary { display: block; color: var(--text-muted); font-size: 0.98rem; }
+.detail-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+.detail-more::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.6px solid currentColor;
+  border-top: 1.6px solid currentColor;
+  transform: rotate(45deg);
+}
+html:not(.js) .detail-more { display: none; }
+
+.detail-body { padding: 0 18px 16px; }
+.js .detail-body { display: none; }
+
+/* ---------- dialog ---------------------------------------------------- */
+
+.doc-dialog {
+  width: min(720px, calc(100vw - 40px));
+  max-height: calc(100vh - 80px);
+  padding: 0;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-2);
+}
+.doc-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+
+.doc-dialog-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 22px 12px;
+}
+.doc-dialog-head h2 { margin: 0; font-size: 1.2rem; }
+
+.doc-dialog-body {
+  padding: 0 22px 24px;
+  overflow: auto;
+  max-height: calc(100vh - 190px);
+}
+.js .doc-dialog-body .detail-body { display: block; padding: 0; }
+
+.doc-dialog-close {
+  font: inherit;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.doc-dialog-close:hover { color: var(--text); background: var(--surface-2); }
+
+/* ---------- sequence -------------------------------------------------- */
+
+.sequence {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 22px 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: seq;
+}
+.sequence > li {
+  position: relative;
+  margin: 0;
+  padding: 14px 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent-quiet);
+  border-radius: var(--radius-sm);
+}
+.sequence > li.sequence-item--emphasis { border-left-color: var(--accent-strong); background: var(--accent-soft); }
+.sequence > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: -9px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.6px solid var(--border-strong);
+  border-top: 1.6px solid var(--border-strong);
+  transform: translateY(-50%) rotate(45deg);
+}
+.seq-title {
+  display: block;
+  font-weight: 620;
+  font-size: 0.98rem;
+  margin-bottom: 4px;
+}
+.seq-note { display: block; font-size: 0.9rem; color: var(--text-muted); }
+
+/* ---------- steps ------------------------------------------------------ */
+
+.steps {
+  margin: 22px 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.steps > li {
+  position: relative;
+  counter-increment: step;
+  margin: 0 0 14px;
+  padding-left: 46px;
+}
+.steps > li:last-child { margin-bottom: 0; }
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: 50%;
+}
+.steps h3, .steps h4 { margin: 4px 0 4px; font-size: 1.02rem; }
+
+/* ---------- summary grid ---------------------------------------------- */
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 22px 0;
+}
+.summary-item {
+  padding: 16px 18px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.summary-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 0.72rem;
+  font-weight: 620;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+/* ---------- arrow list -------------------------------------------------- */
+
+.arrow-list {
+  margin: 20px 0;
+  padding: 0;
+  list-style: none;
+}
+.arrow-list > li {
+  position: relative;
+  margin: 0 0 9px;
+  padding-left: 28px;
+}
+.arrow-list > li::before {
+  content: "\2192";
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+/* ---------- callouts ---------------------------------------------------- */
+
+.callout {
+  margin: 22px 0;
+  padding: 14px 18px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  font-size: 0.98rem;
+}
+.callout-label {
+  margin: 0 0 6px;
+  font-size: 0.72rem;
+  font-weight: 620;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.callout--warning {
+  border-left-color: var(--warn);
+  background: var(--warn-soft);
+  border-color: var(--warn-border);
+  border-left-color: var(--warn);
+}
+.callout--warning .callout-label { color: var(--warn); }
+.callout--verdict { background: var(--accent-soft); border-color: var(--accent-border); border-left-color: var(--accent-strong); }
+.callout--source, .callout--author { border-left-color: var(--border-strong); }
+.callout--source .callout-label, .callout--author .callout-label { color: var(--text-muted); }
+.callout--source { font-size: 0.92rem; color: var(--text-muted); }
+
+/* note is the base appearance; the modifier exists so that every callout in a
+   document names its meaning explicitly */
+.callout--note { border-left-color: var(--accent); }
+.callout--rule { border-left-color: var(--text); background: var(--surface-3); }
+.callout--rule .callout-label { color: var(--text); }
+
+/* ---------- code -------------------------------------------------------- */
+
+.code { margin: 22px 0; }
+
+.code-label {
+  margin: 0 0 -1px;
+  display: inline-block;
+  padding: 5px 12px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border: 1px solid var(--code-border);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+
+.code pre {
+  margin: 0;
+  padding: 16px 18px;
+  overflow-x: auto;
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+  line-height: 1.6;
+  white-space: pre;
+  tab-size: 2;
+}
+.code pre code {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+}
+.code:not(:has(.code-label)) pre { border-radius: var(--radius-sm); }
+
+/* ---------- figures ------------------------------------------------------ */
+
+.figure { margin: 24px 0; }
+.figure a.zoom {
+  display: block;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--surface-2);
+  line-height: 0;
+}
+.figure img { display: block; width: 100%; height: auto; }
+.figure figcaption {
+  margin-top: 9px;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+/* ---------- lightbox ------------------------------------------------------ */
+
+.lightbox {
+  width: 100vw;
+  max-width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+}
+.lightbox::backdrop { background: rgba(0, 0, 0, 0.9); }
+
+.lightbox-stage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+.lightbox-stage[data-panning] { cursor: grabbing; }
+.lightbox-stage img {
+  max-width: 96vw;
+  max-height: 92vh;
+  transform: translate(var(--lb-x, 0px), var(--lb-y, 0px)) scale(var(--lb-scale, 1));
+  transform-origin: center center;
+  transition: transform 0.08s linear;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.lightbox-bar {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: var(--shadow-2);
+}
+.lightbox-bar button {
+  font: inherit;
+  font-size: 0.8rem;
+  min-width: 38px;
+  padding: 7px 12px;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.lightbox-bar button:hover { background: var(--surface-2); color: var(--text); }
+
+.lightbox-caption {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(80ch, 90vw);
+  padding: 8px 14px;
+  font-size: 0.86rem;
+  text-align: center;
+  color: var(--text);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.lightbox-caption:empty { display: none; }
+
+/* ---------- takeaway ------------------------------------------------------ */
+
+.takeaway {
+  margin: 56px 0 0;
+  padding: 28px 32px;
+  font-size: clamp(1.2rem, 2.2vw, 1.5rem);
+  line-height: 1.45;
+  font-weight: 560;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-left: 4px solid var(--accent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+/* ---------- responsive ------------------------------------------------------ */
+
+@media (max-width: 760px) {
+  body { padding: 0 16px 72px; font-size: 16px; }
+  .doc-header { padding-top: 96px; }
+  .card-toggle { grid-template-columns: 28px 1fr 16px 22px; gap: 9px; padding: 15px 14px; }
+  .card-body { padding: 0 16px 18px 16px; }
+  .detail-grid, .summary-grid { grid-template-columns: minmax(0, 1fr); }
+  .sequence { grid-auto-flow: row; }
+  .sequence > li:not(:last-child)::after {
+    top: auto; right: auto; bottom: -9px; left: 22px;
+    transform: rotate(135deg);
+  }
+  .controls { top: auto; bottom: 12px; right: 12px; left: 12px; justify-content: center; flex-wrap: wrap; }
+}
+
+/* ---------- motion, print -------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Reading PDF: the full reference. Browser headers are replaced by page numbers
+   where margin boxes are supported. Other targets live in slides/sheet CSS. */
+@page {
+  size: A4;
+  margin: 16mm 17mm 18mm;
+  background: var(--surface);
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    font: 8pt -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    color: var(--text-faint);
+  }
+}
+@page read-letter {
+  size: letter;
+  margin: 16mm 17mm 18mm;
+  background: var(--surface);
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    font: 8pt -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    color: var(--text-faint);
+  }
+}
+@media print {
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { padding: 0; font-size: 11pt; background: var(--surface); }
+  .doc-header { padding-top: 0; }
+  :root[data-paper="letter"]:not([data-print="slides"]):not([data-print="sheet"]) .doc { page: read-letter; }
+  .controls, .slide-ui, .doc-nav, .doc-footer { display: none; }
+  .js .card-body, .js .reveal-body, .js .detail-body { display: block !important; }
+  html:not(.js) .tabpanel[hidden], .tabpanel[hidden] { display: block !important; }
+  .card { box-shadow: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  figure, svg, pre, .callout, .reveal-toggle, tr, .detail-tile { break-inside: avoid; }
+  p, li { orphans: 3; widows: 3; }
+  .card-head, .chapter-label, h1, h2, h3, h4 { break-after: avoid; }
+  .card-mark, .card-read, .detail-more { display: none; }
+  a { color: inherit; text-decoration: underline; }
+}
+</style>
+<style>
+/* Authored presentation cues are a second depth, not a second narrative. */
+.slide-content, .slide-ui { display: none; }
+.ctrl[data-action="toggle-animations"] { display: none; }
+html:not(.js) .controls { display: none; }
+
+@media screen {
+  [data-view="slides"] body { padding: 0; overflow: hidden; }
+  [data-view="slides"] .doc { max-width: none; }
+  [data-view="slides"] .doc-nav,
+  [data-view="slides"] .doc-footer,
+  [data-view="slides"] .toc,
+  [data-view="slides"] .doc-header,
+  [data-view="slides"] .card,
+  [data-view="slides"] .takeaway,
+  [data-view="slides"] .chapter-label { display: none; }
+  [data-view="slides"] .chapter { margin: 0; }
+  [data-view="slides"] .doc-header[data-slide-current],
+  [data-view="slides"] .card[data-slide-current],
+  [data-view="slides"] .takeaway[data-slide-current] {
+    display: block; margin: 0; padding: 0; border: 0; box-shadow: none;
+  }
+  [data-view="slides"] [data-slide-current] > :not(.slide-content):not(.chapter-label) { display: none !important; }
+  [data-view="slides"] [data-slide-current] > .slide-content,
+  [data-view="slides"] .chapter[data-slide-current] > .chapter-label {
+    display: flex; flex-direction: column; justify-content: center;
+    position: fixed; inset: 0; height: 100dvh; width: 100vw;
+    padding: 80px 8vw 84px; margin: 0; gap: 28px;
+    border: 0; border-radius: 0; overflow: hidden;
+    background: var(--bg); color: var(--text); box-shadow: none;
+    font-weight: 400; line-height: 1.25; letter-spacing: normal;
+    outline: none;
+  }
+  [data-view="slides"] .slide-content .slide-eyebrow {
+    margin: 0; font-size: clamp(13px, 1.2vw, 18px);
+    color: var(--accent); font-weight: 650; letter-spacing: .14em; text-transform: uppercase;
+  }
+  [data-view="slides"] .slide-content .slide-title {
+    margin: 0; max-width: 24ch; font-size: clamp(32px, 4.1vw, 70px);
+    line-height: 1.08; letter-spacing: -.035em; font-weight: 650;
+  }
+  [data-view="slides"] .slide-content .slide-title em { color: var(--accent); font-style: normal; }
+  [data-view="slides"] .slide-content .slide-lead {
+    margin: 0; max-width: 46ch; font-size: clamp(21px, 2.2vw, 34px);
+    line-height: 1.35; color: var(--text-muted);
+  }
+  [data-view="slides"] .slide-content .slide-points {
+    margin: 8px 0 0; padding: 0; list-style: none;
+    display: grid; gap: 24px; max-width: 42ch;
+    font-size: clamp(24px, 2.6vw, 40px); line-height: 1.3;
+  }
+  [data-view="slides"] .slide-points li {
+    padding-left: 24px; margin: 0; border-left: 3px solid var(--accent);
+  }
+  [data-view="slides"] .slide-content .summary-grid {
+    margin: 0; font-size: clamp(22px, 2.2vw, 34px);
+  }
+  [data-view="slides"] .slide-content svg,
+  [data-view="slides"] .slide-content img {
+    display: block; width: 100%; height: auto; max-height: 45vh; flex: 0 1 auto; min-height: 0;
+    object-fit: contain;
+  }
+  [data-view="slides"] .slide-content--title .slide-title,
+  [data-view="slides"] .slide-content--end .slide-title {
+    max-width: 16ch; font-size: clamp(44px, 7vw, 112px); line-height: 1.02;
+  }
+  [data-view="slides"] .slide-content--title::before,
+  [data-view="slides"] .slide-content--end::before {
+    content: ""; width: 80px; height: 6px; background: var(--accent); flex: none; margin-bottom: 8px;
+  }
+  [data-view="slides"] .slide-content--end { background: var(--surface); }
+  [data-view="slides"] .chapter[data-slide-current] > .chapter-label {
+    font-size: clamp(34px, 5.6vw, 88px); font-weight: 600;
+    line-height: 1.08; text-transform: none; letter-spacing: -.03em;
+  }
+  [data-view="slides"] .chapter[data-slide-current] > .chapter-label::before {
+    content: attr(data-section-number);
+    font-family: var(--font-mono); color: var(--accent);
+    font-size: clamp(16px, 2vw, 28px); letter-spacing: .08em;
+  }
+  [data-view="slides"] .frag { visibility: hidden; opacity: 0; }
+  [data-view="slides"] .frag[data-shown] {
+    visibility: visible; opacity: 1; transition: opacity 160ms ease;
+  }
+  [data-view="slides"] .controls {
+    top: 12px; bottom: auto; right: 16px; left: auto; opacity: .12;
+    transition: opacity .25s ease; flex-wrap: wrap; max-width: calc(100vw - 32px);
+  }
+  [data-view="slides"] .ctrl[data-action="expand-all"],
+  [data-view="slides"] .ctrl[data-action="collapse-all"],
+  [data-view="slides"] .ctrl[data-action="clear-read"] { display: none; }
+  [data-view="slides"] .ctrl[data-action="toggle-animations"] { display: block; }
+  [data-view="slides"] .slide-ui { display: flex; position: fixed; z-index: 60; }
+  [data-view="slides"] .slide-nav { bottom: 16px; left: 24px; gap: 6px; opacity: .12; }
+  [data-view="slides"][data-chrome="awake"] .controls,
+  [data-view="slides"][data-chrome="awake"] .slide-nav { opacity: .65; }
+  [data-view="slides"] .controls:hover,
+  [data-view="slides"] .controls:focus-within,
+  [data-view="slides"] .slide-nav:hover,
+  [data-view="slides"] .slide-nav:focus-within { opacity: 1; }
+  [data-view="slides"] .slide-progress {
+    bottom: 20px; right: 24px; font: 13px var(--font-mono); color: var(--text-faint);
+  }
+}
+.slide-nav button {
+  font: 13px var(--font-sans); padding: 7px 13px; border-radius: 999px;
+  color: var(--text-muted); background: var(--surface); border: 1px solid var(--border); cursor: pointer;
+}
+.slide-index {
+  width: min(720px, calc(100vw - 32px)); max-height: calc(100dvh - 60px);
+  padding: 24px; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius);
+}
+.slide-index::backdrop { background: rgba(0,0,0,.6); }
+.slide-index h2 { font-size: 20px; margin: 0 0 16px; }
+.slide-index ol { list-style: none; padding: 0; margin: 20px 0 0; }
+.slide-index button {
+  display: block; width: 100%; padding: 12px; text-align: left; font: inherit; border: 0;
+  color: inherit; background: transparent; border-radius: var(--radius-sm); cursor: pointer;
+}
+.slide-index button:hover { background: var(--surface-2); }
+.slide-index button[aria-current="true"] { background: var(--accent-soft); color: var(--accent); }
+.slide-index .index-close { width: auto; border: 1px solid var(--border); }
+@media (max-width: 760px) {
+  [data-view="slides"] [data-slide-current] > .slide-content,
+  [data-view="slides"] .chapter[data-slide-current] > .chapter-label { padding: 84px 6vw 76px; gap: 22px; }
+  [data-view="slides"] .slide-content .slide-title { font-size: clamp(28px, 6vw, 40px); }
+  [data-view="slides"] .slide-content--title .slide-title,
+  [data-view="slides"] .slide-content--end .slide-title { font-size: clamp(36px, 8vw, 56px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-view="slides"] .frag { visibility: visible; opacity: 1; transition: none; }
+}
+
+/* Slides PDF: every authored surface on its own 16:9 page, all points shown.
+   Fixed sizes, not viewport units: a page has no projector to scale for. */
+@page slide { size: 297mm 167.0625mm; margin: 0; @bottom-right { content: none; } }
+@media print {
+  [data-print="slides"] .slide-content .summary-grid { margin: 0; font-size: 25px; }
+  [data-print="slides"] body { padding: 0; background: var(--bg); }
+  [data-print="slides"] .doc { max-width: none; }
+  [data-print="slides"] .controls,
+  [data-print="slides"] .slide-ui,
+  [data-print="slides"] .doc-nav,
+  [data-print="slides"] .doc-footer,
+  [data-print="slides"] .toc,
+  [data-print="slides"] .sheet { display: none !important; }
+  [data-print="slides"] :is(.doc-header, .card, .takeaway, .chapter) {
+    display: block; margin: 0; padding: 0; border: 0; box-shadow: none; background: none;
+  }
+  [data-print="slides"] :is(.doc-header, .card, .takeaway) > :not(.slide-content),
+  [data-print="slides"] .chapter > :not(.card):not(.chapter-label) { display: none !important; }
+  [data-print="slides"] :is(.doc-header, .card, .takeaway) > .slide-content,
+  [data-print="slides"] .chapter > .chapter-label {
+    display: flex !important; flex-direction: column; justify-content: center;
+    page: slide; break-after: page; break-inside: avoid;
+    width: 297mm; height: 167mm; padding: 60px 80px 64px; margin: 0; gap: 22px;
+    overflow: hidden; border: 0; border-radius: 0; box-shadow: none;
+    background: var(--bg); color: var(--text);
+    font-weight: 400; line-height: 1.25; letter-spacing: normal;
+  }
+  [data-print="slides"] .slide-content .slide-eyebrow {
+    margin: 0; font-size: 14px; color: var(--accent);
+    font-weight: 650; letter-spacing: .14em; text-transform: uppercase;
+  }
+  [data-print="slides"] .slide-content .slide-title {
+    margin: 0; max-width: 24ch; font-size: 46px;
+    line-height: 1.08; letter-spacing: -.035em; font-weight: 650;
+  }
+  [data-print="slides"] .slide-content .slide-title em { color: var(--accent); font-style: normal; }
+  [data-print="slides"] .slide-content .slide-lead {
+    margin: 0; max-width: 46ch; font-size: 25px; line-height: 1.35; color: var(--text-muted);
+  }
+  [data-print="slides"] .slide-content .slide-points {
+    margin: 6px 0 0; padding: 0; list-style: none;
+    display: grid; gap: 18px; max-width: 42ch; font-size: 29px; line-height: 1.3;
+  }
+  [data-print="slides"] .slide-points li {
+    padding-left: 22px; margin: 0; border-left: 3px solid var(--accent);
+  }
+  [data-print="slides"] .slide-content svg,
+  [data-print="slides"] .slide-content img {
+    display: block; width: 100%; height: auto; max-height: 300px; flex: 0 1 auto; min-height: 0;
+    object-fit: contain;
+  }
+  [data-print="slides"] .slide-content--title .slide-title,
+  [data-print="slides"] .slide-content--end .slide-title {
+    max-width: 16ch; font-size: 76px; line-height: 1.02;
+  }
+  [data-print="slides"] .slide-content--title::before,
+  [data-print="slides"] .slide-content--end::before {
+    content: ""; width: 80px; height: 6px; background: var(--accent); flex: none; margin-bottom: 8px;
+  }
+  [data-print="slides"] .slide-content--end { background: var(--surface); }
+  [data-print="slides"] .chapter > .chapter-label {
+    font-size: 64px; font-weight: 600; line-height: 1.08; text-transform: none; letter-spacing: -.03em;
+  }
+  [data-print="slides"] .chapter > .chapter-label::before {
+    content: attr(data-section-number);
+    font-family: var(--font-mono); color: var(--accent); font-size: 22px; letter-spacing: .08em;
+  }
+  [data-print="slides"] .frag { visibility: visible !important; opacity: 1 !important; }
+}
+</style>
+<style>
+/* =========================================================================
+   html-docs / sheet
+   Fixed-page documents: one-pagers, datasheets, briefs. Shared stylesheet;
+   never edit per page. Each .sheet-page is exactly one printed page, so the
+   screen preview is the layout the PDF receives.
+
+   Standalone sheet: the only content of the document, always visible.
+   Companion sheet: a third depth beside an article, shown by the Sheet view.
+   ========================================================================= */
+
+html:not(.js) .controls { display: none; }
+
+.sheet { display: none; }
+body:not(:has(> .doc)) > .sheet,
+[data-view="sheet"] .sheet { display: block; }
+[data-view="sheet"] .doc { display: none; }
+[data-view="sheet"] .ctrl:is([data-action="expand-all"], [data-action="collapse-all"], [data-action="clear-read"]) { display: none; }
+
+.sheet { padding: 72px 0 40px; overflow-x: auto; }
+
+.sheet-page {
+  /* A hair under the paper height, so rounding never spills a blank page. */
+  --sheet-w: 210mm; --sheet-h: 297mm;
+  width: var(--sheet-w); height: calc(var(--sheet-h) - .5mm);
+  margin: 0 auto 32px; padding: 14mm 16mm 11mm;
+  display: flex; flex-direction: column;
+  overflow: hidden; outline: none;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); box-shadow: var(--shadow-2);
+  font-family: var(--font-sans); font-size: 10.5pt; line-height: 1.45;
+}
+[data-paper="letter"] .sheet-page { --sheet-w: 8.5in; --sheet-h: 11in; }
+.sheet-page > :last-child { margin-bottom: 0; }
+
+/* One class of specificity: beats article.css element rules, while every
+   component class below, declared later, sets its own spacing. */
+.sheet-page :where(p, ul, ol) { margin: 0 0 2mm; }
+.sheet-page :where(li) { margin: 0 0 1mm; }
+.sheet-page strong { font-weight: 650; }
+.sheet-page sup { font-size: .68em; line-height: 0; }
+.sheet-page a { color: inherit; text-decoration-color: var(--accent-border); }
+
+/* ---------- head ------------------------------------------------------ */
+
+.sheet-head { margin-bottom: 6mm; }
+.sheet-kicker {
+  margin: 0 0 3mm; font-size: 8pt; font-weight: 650;
+  letter-spacing: .12em; text-transform: uppercase; color: var(--accent);
+}
+.sheet-title {
+  margin: 0 0 3mm; font-size: 27pt; line-height: 1.06;
+  letter-spacing: -.035em; font-weight: 700;
+}
+.sheet-title em { font-style: normal; color: var(--accent); }
+.sheet-lead { margin: 0; max-width: 62em; font-size: 11pt; color: var(--text); }
+
+/* ---------- blocks ---------------------------------------------------- */
+
+.sheet-grid {
+  display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  gap: 7mm 8mm; margin-bottom: 6mm;
+}
+.sheet-grid--3 { --cols: 3; }
+.sheet-block { border-top: 2px solid var(--accent); padding-top: 3mm; }
+.sheet-block h3, .sheet-actions h3, .sheet-section-title {
+  margin: 0 0 2mm; font-size: 12.5pt; line-height: 1.2; font-weight: 650;
+}
+.sheet-section-title { margin-bottom: 3mm; }
+
+.sheet-stats {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  gap: 6mm; margin: 0 0 6mm; padding: 0; list-style: none;
+}
+.sheet-stats li { margin: 0; border-left: 2px solid var(--accent); padding-left: 3mm; }
+.sheet-stat-value {
+  display: block; font-size: 21pt; line-height: 1.05; font-weight: 700;
+  letter-spacing: -.03em; color: var(--accent);
+}
+.sheet-stat-label { display: block; margin-top: 1mm; font-size: 8.5pt; line-height: 1.3; color: var(--text-muted); }
+
+.sheet-figure { margin: 0 0 6mm; }
+.sheet-figure svg, .sheet-figure img { display: block; width: 100%; height: auto; }
+.sheet-figure figcaption { margin-top: 2mm; font-size: 8pt; color: var(--text-muted); }
+
+/* ---------- comparison matrix ----------------------------------------- */
+
+.sheet-matrix { width: 100%; border-collapse: collapse; margin: 0 0 2mm; font-size: 9pt; line-height: 1.35; }
+.sheet-matrix th, .sheet-matrix td {
+  padding: 2mm 2.5mm 2mm 0; text-align: left; vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+.sheet-matrix thead th {
+  font-size: 7.5pt; font-weight: 650; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--text-muted); border-bottom: 2px solid var(--accent);
+}
+.sheet-matrix tbody th {
+  font-size: inherit; font-weight: 650; letter-spacing: normal; text-transform: none; color: var(--text);
+}
+.sheet-matrix tbody th span { display: block; font-weight: 400; color: var(--text-muted); }
+
+/* Drawn, not typed: glyphs in this range render as emoji on some systems. */
+.mark {
+  display: inline-block; width: .8em; height: .8em; margin-right: .35em;
+  vertical-align: -.06em; flex: none; border-radius: 50%;
+  background: var(--accent);
+}
+.mark[data-mark="part"] {
+  background: linear-gradient(90deg, var(--accent) 50%, transparent 50%);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.mark[data-mark="none"] {
+  width: .75em; height: 2px; border-radius: 1px; vertical-align: .22em;
+  background: var(--text-muted);
+}
+.mark[data-mark="plus"], .mark[data-mark="minus"] { border-radius: 2px; }
+.mark[data-mark="plus"] {
+  background:
+    linear-gradient(var(--surface), var(--surface)) center / 58% 2px no-repeat,
+    linear-gradient(var(--surface), var(--surface)) center / 2px 58% no-repeat,
+    var(--accent);
+}
+.mark[data-mark="minus"] {
+  background:
+    linear-gradient(var(--surface), var(--surface)) center / 58% 2px no-repeat,
+    var(--text);
+}
+.sheet-legend {
+  display: flex; flex-wrap: wrap; gap: 1mm 6mm; margin: 0 0 6mm; padding: 0; list-style: none;
+  font-size: 7.5pt; color: var(--text-muted);
+}
+.sheet-legend li { margin: 0; }
+
+/* ---------- actions, closing, notes ------------------------------------ */
+
+.sheet-actions { margin: 0 0 5mm; padding: 4.5mm 5mm; background: var(--surface-2); break-inside: avoid; }
+.sheet-actions ul { margin: 0; padding-left: 1.2em; }
+.sheet-actions li:last-child { margin-bottom: 0; }
+.sheet-close { margin: 0 0 3mm; font-size: 14pt; line-height: 1.25; font-weight: 650; }
+.sheet-close em { font-style: normal; color: var(--accent); }
+.sheet-notes {
+  margin-top: auto; padding-top: 2mm; border-top: 1px solid var(--border);
+  font-size: 7.5pt; line-height: 1.35; color: var(--text-muted);
+}
+.sheet-notes p { margin: 0; }
+
+@media screen and (max-width: 860px) {
+  .sheet { padding-top: 64px; }
+}
+
+/* ---------- print ------------------------------------------------------ */
+
+@page sheet-a4 { size: A4; margin: 0; @bottom-right { content: none; } }
+@page sheet-letter { size: letter; margin: 0; @bottom-right { content: none; } }
+@media print {
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  :root[data-print="sheet"] body,
+  body:not(:has(> .doc)) { padding: 0; background: var(--surface); }
+  :root[data-print="sheet"] body > :not(.sheet),
+  body:not(:has(> .doc)) > :not(.sheet) { display: none !important; }
+  :root[data-print="sheet"] .sheet,
+  body:not(:has(> .doc)) > .sheet { display: block !important; padding: 0; overflow: visible; }
+  :root:not([data-print="sheet"]) body:has(> .doc) > .sheet { display: none !important; }
+  .sheet-page { page: sheet-a4; margin: 0; border: 0; box-shadow: none; }
+  .sheet-page + .sheet-page { break-before: page; }
+  [data-paper="letter"] .sheet-page { page: sheet-letter; }
+}
+</style>
+<script>
+(function () {
+  function boot() {
+/* =========================================================================
+   html-docs / article runtime
+   Shared script for dynamic articles. Never edit per page.
+
+   This script adds behavior only. Every piece of content is already present
+   and readable in the HTML with JavaScript disabled.
+
+   Provides: card and reveal collapsing, expand/collapse all, tabs, detail-grid
+   dialogs, image lightbox with zoom and pan, and local reading progress.
+   Appearance and optional presentation are separate shared runtimes.
+   ========================================================================= */
+
+(() => {
+  "use strict";
+
+  const root = document.documentElement;
+
+  const els = (sel, scope) => Array.from((scope || document).querySelectorAll(sel));
+  const el = (sel, scope) => (scope || document).querySelector(sel);
+
+  window.HtmlDocs.refresh();
+  if (!el('[data-action="toggle-slides"]') && root.getAttribute("data-view") === "slides") root.removeAttribute("data-view");
+
+  /* ---------- collapsibles ------------------------------------------ */
+
+  function setOpen(container, toggle, open) {
+    if (open) {
+      container.setAttribute("data-open", "");
+    } else {
+      container.removeAttribute("data-open");
+    }
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  function initCollapsible(container, toggleSel, bodySel) {
+    const toggle = el(toggleSel, container);
+    const body = el(bodySel, container);
+    if (!toggle || !body) return;
+
+    if (!body.id) {
+      body.id = (container.id || "sec-" + Math.random().toString(36).slice(2, 8)) + "-body";
+    }
+    toggle.setAttribute("aria-controls", body.id);
+
+    const startOpen = container.hasAttribute("data-open") ||
+      toggle.getAttribute("aria-expanded") === "true";
+    setOpen(container, toggle, startOpen);
+
+    toggle.addEventListener("click", () => {
+      const open = !container.hasAttribute("data-open");
+      setOpen(container, toggle, open);
+    });
+  }
+
+  /* Card numbers are a CSS counter so the page numbers itself without JS. In
+     slides mode non-current cards are display:none, which restarts the counter,
+     so freeze the numbers into the DOM once. The :empty rule in the stylesheet
+     then stops the counter from rendering a second value. */
+  let cardNumber = 0;
+  els(".card").forEach((card) => {
+    if (!card.id) {
+      card.id = "card-" + Math.random().toString(36).slice(2, 8);
+      card.setAttribute("data-auto-id", "");
+    }
+    const num = el(":scope > .card-head > .card-toggle > .card-num", card);
+    if (num && !card.classList.contains("card--lead")) {
+      cardNumber += 1;
+      num.textContent = cardNumber < 10 ? "0" + cardNumber : String(cardNumber);
+    }
+    initCollapsible(card, ":scope > .card-head > .card-toggle", ":scope > .card-body");
+  });
+
+  els(".reveal").forEach((reveal) => {
+    initCollapsible(reveal, ":scope > .reveal-toggle", ":scope > .reveal-body");
+  });
+
+  function setAllCards(open) {
+    els(".card").forEach((card) => {
+      const toggle = el(":scope > .card-head > .card-toggle", card);
+      if (toggle) setOpen(card, toggle, open);
+    });
+  }
+
+  els('[data-action="expand-all"]').forEach((b) =>
+    b.addEventListener("click", () => setAllCards(true)));
+  els('[data-action="collapse-all"]').forEach((b) =>
+    b.addEventListener("click", () => setAllCards(false)));
+
+  /* ---------- read tracking -------------------------------------------- */
+
+  /* A card is marked once it has been open and on screen long enough to have
+     actually been read. That is a different claim from "was clicked", which is
+     why this is measured rather than wired to the toggle. State is per
+     document and survives reloads, so a long article can be resumed. */
+
+  const cards = els(".card");
+
+  const READ_KEY = "doc-read:" + (() => {
+    const meta = el('meta[name="doc-id"]');
+    if (meta && meta.content) return meta.content;
+    return location.pathname.split("/").pop() || "index";
+  })();
+
+  /* Auto-generated ids are random per load, so they cannot key stored state.
+     Those cards fall back to their position. Authored ids survive edits. */
+  const cardKey = (card) =>
+    card.hasAttribute("data-auto-id") ? "n" + cards.indexOf(card) : card.id;
+
+  let readSet = new Set();
+  try {
+    readSet = new Set(JSON.parse(localStorage.getItem(READ_KEY) || "[]"));
+  } catch (e) { readSet = new Set(); }
+
+  function persistRead() {
+    try { localStorage.setItem(READ_KEY, JSON.stringify(Array.from(readSet))); }
+    catch (e) { /* private mode; marks simply do not persist */ }
+  }
+
+  function paintRead() {
+    cards.forEach((card) => {
+      card.setAttribute("data-read", readSet.has(cardKey(card)) ? "true" : "false");
+    });
+  }
+
+  const dwell = new Map();
+  document.addEventListener("html-docs:present", () => {
+    dwell.forEach(id => clearTimeout(id));
+    dwell.clear();
+  });
+
+  function clearDwell(card) {
+    if (!dwell.has(card)) return;
+    clearTimeout(dwell.get(card));
+    dwell.delete(card);
+  }
+
+  function startDwell(card) {
+    if (dwell.has(card)) return;
+    dwell.set(card, setTimeout(() => {
+      dwell.delete(card);
+      readSet.add(cardKey(card));
+      persistRead();
+      paintRead();
+    }, 900));
+  }
+
+  function scanRead() {
+    /* Slides mode shows one card at a time, full screen. Counting that as
+       reading would mark the whole article read the moment it is presented. */
+    if (root.getAttribute("data-view") === "slides") return;
+    const vh = window.innerHeight;
+    if (!vh) return;
+    cards.forEach((card) => {
+      if (readSet.has(cardKey(card))) return;
+      if (!card.hasAttribute("data-open")) { clearDwell(card); return; }
+      const box = card.getBoundingClientRect();
+      const visible = Math.min(box.bottom, vh) - Math.max(box.top, 0);
+      if (visible <= 0) { clearDwell(card); return; }
+      /* A card shorter than the viewport counts once half of it is showing.
+         A taller one counts only once its end has been reached, which is the
+         only honest signal that the reader passed through the whole thing. */
+      const enough = box.height > vh * 0.9
+        ? box.bottom <= vh + 24
+        : visible >= box.height * 0.5;
+      if (enough) startDwell(card); else clearDwell(card);
+    });
+  }
+
+  let scanQueued = false;
+  function queueScan() {
+    if (scanQueued) return;
+    scanQueued = true;
+    requestAnimationFrame(() => { scanQueued = false; scanRead(); });
+  }
+
+  if (cards.length) {
+    cards.forEach((card) => {
+      const toggle = el(":scope > .card-head > .card-toggle", card);
+      const mark = toggle && el(":scope > .card-mark", toggle);
+      if (!toggle || !mark) return;
+      const dot = document.createElement("span");
+      dot.className = "card-read";
+      dot.setAttribute("aria-hidden", "true");
+      toggle.insertBefore(dot, mark);
+    });
+
+    const controls = el(".controls");
+    if (controls) {
+      const clear = document.createElement("button");
+      clear.type = "button";
+      clear.className = "ctrl";
+      clear.setAttribute("data-action", "clear-read");
+      clear.textContent = "Clear marks";
+      clear.addEventListener("click", () => {
+        readSet.clear();
+        dwell.forEach((id) => clearTimeout(id));
+        dwell.clear();
+        persistRead();
+        paintRead();
+        queueScan();
+      });
+
+      controls.prepend(clear);
+    }
+
+    paintRead();
+    addEventListener("scroll", queueScan, { passive: true });
+    addEventListener("resize", queueScan, { passive: true });
+    document.addEventListener("click", (event) => {
+      if (event.target.closest(".card-toggle, [data-action]")) queueScan();
+    });
+    queueScan();
+  }
+
+  /* ---------- tabs ---------------------------------------------------- */
+
+  els(".tabs").forEach((group) => {
+    const tabs = els('[role="tab"]', group);
+    const panels = els('[role="tabpanel"]', group);
+    if (!tabs.length || tabs.length !== panels.length) return;
+
+    function select(index, focus) {
+      tabs.forEach((tab, i) => {
+        const active = i === index;
+        tab.setAttribute("aria-selected", active ? "true" : "false");
+        tab.tabIndex = active ? 0 : -1;
+        panels[i].hidden = !active;
+      });
+      if (focus) tabs[index].focus();
+    }
+
+    let selected = tabs.findIndex((t) => t.getAttribute("aria-selected") === "true");
+    if (selected < 0) selected = 0;
+    select(selected, false);
+
+    tabs.forEach((tab, i) => {
+      tab.addEventListener("click", () => {
+        selected = i;
+        select(i, false);
+      });
+      tab.addEventListener("keydown", (event) => {
+        const last = tabs.length - 1;
+        let next = null;
+        if (event.key === "ArrowRight") next = i === last ? 0 : i + 1;
+        else if (event.key === "ArrowLeft") next = i === 0 ? last : i - 1;
+        else if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = last;
+        if (next === null) return;
+        event.preventDefault();
+        selected = next;
+        select(next, true);
+      });
+    });
+  });
+
+  /* ---------- detail grid dialog ---------------------------------------- */
+
+  let detailDialog = null;
+  let detailAnchor = null;
+  let detailSource = null;
+
+  function ensureDetailDialog() {
+    if (detailDialog) return detailDialog;
+    detailDialog = document.createElement("dialog");
+    detailDialog.className = "doc-dialog";
+    detailDialog.innerHTML =
+      '<div class="doc-dialog-head"><h2></h2>' +
+      '<button type="button" class="doc-dialog-close">Close</button></div>' +
+      '<div class="doc-dialog-body"></div>';
+    document.body.appendChild(detailDialog);
+    el(".doc-dialog-close", detailDialog).addEventListener("click", () => detailDialog.close());
+    detailDialog.addEventListener("close", restoreDetail);
+    return detailDialog;
+  }
+
+  function restoreDetail() {
+    if (detailSource && detailAnchor && detailAnchor.parentNode) {
+      detailAnchor.parentNode.insertBefore(detailSource, detailAnchor);
+      detailAnchor.remove();
+    }
+    detailSource = null;
+    detailAnchor = null;
+  }
+
+  els(".detail-tile").forEach((tile) => {
+    const button = el(".detail-open", tile);
+    const body = el(".detail-body", tile);
+    const title = el(".detail-title", tile);
+    if (!button || !body) return;
+
+    if (!body.id) body.id = "detail-" + Math.random().toString(36).slice(2, 8);
+    button.setAttribute("aria-controls", body.id);
+    button.setAttribute("aria-haspopup", "dialog");
+
+    button.addEventListener("click", () => {
+      const dialog = ensureDetailDialog();
+      restoreDetail();
+      el(".doc-dialog-head h2", dialog).textContent = title ? title.textContent : "Detail";
+      detailSource = body;
+      detailAnchor = document.createComment("detail-anchor");
+      body.parentNode.insertBefore(detailAnchor, body);
+      el(".doc-dialog-body", dialog).replaceChildren(body);
+      dialog.showModal();
+    });
+  });
+
+  /* ---------- lightbox --------------------------------------------------- */
+
+  let lightbox = null;
+  let lbScale = 1;
+  let lbX = 0;
+  let lbY = 0;
+
+  function lbApply() {
+    const stage = el(".lightbox-stage", lightbox);
+    stage.style.setProperty("--lb-scale", String(lbScale));
+    stage.style.setProperty("--lb-x", lbX + "px");
+    stage.style.setProperty("--lb-y", lbY + "px");
+  }
+
+  function lbZoom(factor) {
+    lbScale = Math.min(8, Math.max(1, lbScale * factor));
+    if (lbScale === 1) {
+      lbX = 0;
+      lbY = 0;
+    }
+    lbApply();
+  }
+
+  function ensureLightbox() {
+    if (lightbox) return lightbox;
+    lightbox = document.createElement("dialog");
+    lightbox.className = "lightbox";
+    lightbox.innerHTML =
+      '<div class="lightbox-stage"><img alt=""></div>' +
+      '<p class="lightbox-caption"></p>' +
+      '<div class="lightbox-bar">' +
+      '<button type="button" data-lb="out" aria-label="Zoom out">&minus;</button>' +
+      '<button type="button" data-lb="reset">Reset</button>' +
+      '<button type="button" data-lb="in" aria-label="Zoom in">+</button>' +
+      '<button type="button" data-lb="close">Close</button>' +
+      "</div>";
+    document.body.appendChild(lightbox);
+
+    const stage = el(".lightbox-stage", lightbox);
+
+    lightbox.addEventListener("click", (event) => {
+      const action = event.target.closest("[data-lb]");
+      if (!action) return;
+      const kind = action.getAttribute("data-lb");
+      if (kind === "in") lbZoom(1.4);
+      else if (kind === "out") lbZoom(1 / 1.4);
+      else if (kind === "reset") { lbScale = 1; lbX = 0; lbY = 0; lbApply(); }
+      else lightbox.close();
+    });
+
+    lightbox.addEventListener("keydown", (event) => {
+      if (event.key === "+" || event.key === "=") { event.preventDefault(); lbZoom(1.4); }
+      else if (event.key === "-") { event.preventDefault(); lbZoom(1 / 1.4); }
+      else if (event.key === "0") { event.preventDefault(); lbScale = 1; lbX = 0; lbY = 0; lbApply(); }
+    });
+
+    stage.addEventListener("wheel", (event) => {
+      event.preventDefault();
+      lbZoom(event.deltaY < 0 ? 1.12 : 1 / 1.12);
+    }, { passive: false });
+
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    const pointers = new Map();
+    let pinchStart = 0;
+    let pinchScale = 1;
+
+    stage.addEventListener("pointerdown", (event) => {
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      stage.setPointerCapture(event.pointerId);
+      if (pointers.size === 2) {
+        const [a, b] = Array.from(pointers.values());
+        pinchStart = Math.hypot(a.x - b.x, a.y - b.y);
+        pinchScale = lbScale;
+        dragging = false;
+        return;
+      }
+      if (lbScale > 1) {
+        dragging = true;
+        startX = event.clientX - lbX;
+        startY = event.clientY - lbY;
+        stage.setAttribute("data-panning", "");
+      }
+    });
+
+    stage.addEventListener("pointermove", (event) => {
+      if (!pointers.has(event.pointerId)) return;
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+      if (pointers.size === 2 && pinchStart > 0) {
+        const [a, b] = Array.from(pointers.values());
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        lbScale = Math.min(8, Math.max(1, pinchScale * (dist / pinchStart)));
+        if (lbScale === 1) { lbX = 0; lbY = 0; }
+        lbApply();
+        return;
+      }
+      if (!dragging) return;
+      lbX = event.clientX - startX;
+      lbY = event.clientY - startY;
+      lbApply();
+    });
+
+    const endPointer = (event) => {
+      pointers.delete(event.pointerId);
+      if (pointers.size < 2) pinchStart = 0;
+      if (pointers.size === 0) {
+        dragging = false;
+        stage.removeAttribute("data-panning");
+      }
+    };
+    stage.addEventListener("pointerup", endPointer);
+    stage.addEventListener("pointercancel", endPointer);
+
+    return lightbox;
+  }
+
+  els("a.zoom").forEach((link) => {
+    link.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+      event.preventDefault();
+      const dialog = ensureLightbox();
+      const image = el(".lightbox-stage img", dialog);
+      const source = el("img", link);
+      image.src = link.getAttribute("href");
+      image.alt = source ? source.alt : "";
+      const figure = link.closest("figure");
+      const caption = figure ? el("figcaption", figure) : null;
+      el(".lightbox-caption", dialog).textContent = caption ? caption.textContent : "";
+      lbScale = 1;
+      lbX = 0;
+      lbY = 0;
+      lbApply();
+      dialog.showModal();
+    });
+  });
+
+  /* ---------- deep links ------------------------------------------------ */
+
+  function openAncestors(node) {
+    let current = node;
+    while (current && current !== document.body) {
+      if (current.classList && (current.classList.contains("card") || current.classList.contains("reveal"))) {
+        const toggle = el(":scope > .card-head > .card-toggle", current) ||
+          el(":scope > .reveal-toggle", current);
+        if (toggle) setOpen(current, toggle, true);
+      }
+      current = current.parentElement;
+    }
+  }
+
+  function revealHash() {
+    if (root.getAttribute("data-view") === "slides") return;
+    const id = location.hash.slice(1);
+    if (!id) return;
+    const target = document.getElementById(id);
+    if (!target) return;
+    openAncestors(target);
+    target.scrollIntoView({ block: "start" });
+  }
+
+  window.addEventListener("hashchange", revealHash);
+  revealHash();
+})();
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else { boot(); }
+})();
+</script>
+<script>
+(function () {
+  function boot() {
+/* Article presentation: authored cues, never a projection of reading controls. */
+(() => {
+  "use strict";
+  const root = document.documentElement;
+  const toggle = document.querySelector('[data-action="toggle-slides"]');
+  if (!toggle) {
+    if (root.dataset.view === "slides") root.removeAttribute("data-view");
+    return;
+  }
+  const $ = (selector, node = document) => node.querySelector(selector);
+  const $$ = (selector, node = document) => Array.from(node.querySelectorAll(selector));
+  const preferences = window.HtmlDocs;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const slides = [];
+  const opening = $(".doc-header:has(> .slide-content)");
+  if (opening) slides.push(opening);
+  const chapters = $$("main .chapter");
+  chapters.forEach((chapter, i) => {
+    chapter.dataset.sectionNumber = String(i + 1).padStart(2, "0");
+    const heading = $(":scope > .chapter-label", chapter);
+    if (heading) heading.dataset.sectionNumber = chapter.dataset.sectionNumber;
+    if ($(":scope > .chapter-label", chapter)) slides.push(chapter);
+    slides.push(...$$(":scope > .card", chapter));
+  });
+  if (!chapters.length) slides.push(...$$("main .card"));
+  const closing = $(".takeaway");
+  if (closing) slides.push(closing);
+  if (!slides.length) {
+    console.error("html-docs: presentation has no slides");
+    return;
+  }
+  slides.forEach((node, i) => { if (!node.id) node.id = "slide-" + (i + 1); });
+  let index = 0;
+  let step = 0;
+  let all = preferences.read("animations") === "all";
+  let timer;
+  let dialog;
+  const inSlides = () => root.dataset.view === "slides";
+  const surface = node => $(":scope > .slide-content", node) || $(":scope > .chapter-label", node);
+  function label(node) {
+    const title = $(":scope > .slide-content .slide-title", node) ||
+      $(":scope > .chapter-label", node) || $(".card-title", node);
+    if (!title) return node.id;
+    const copy = title.cloneNode(true);
+    $$("br", copy).forEach(br => br.replaceWith(" "));
+    return copy.textContent.trim().replace(/\s+/g, " ");
+  }
+  const fragments = () => surface(slides[index]) ? $$(".frag", surface(slides[index])) : [];
+
+  const nav = document.createElement("nav");
+  nav.className = "slide-ui slide-nav";
+  nav.setAttribute("aria-label", "Presentation navigation");
+  nav.innerHTML = '<button type="button" data-slide="prev">Prev</button>' +
+    '<button type="button" data-slide="next">Next</button>' +
+    '<button type="button" data-slide="index">Index</button>';
+  const progress = document.createElement("div");
+  progress.className = "slide-ui slide-progress";
+  progress.setAttribute("aria-live", "polite");
+  const animation = document.createElement("button");
+  animation.type = "button";
+  animation.className = "ctrl";
+  animation.dataset.action = "toggle-animations";
+  animation.textContent = "Animations";
+  $(".controls").appendChild(animation);
+  document.body.append(nav, progress);
+
+  function paintFragments() {
+    const showAll = all || reduced.matches;
+    fragments().forEach((fragment, i) => {
+      const shown = showAll || i < step;
+      fragment.toggleAttribute("data-shown", shown);
+      fragment.setAttribute("aria-hidden", String(!shown));
+    });
+    animation.setAttribute("aria-pressed", String(!showAll));
+    animation.disabled = reduced.matches;
+    animation.setAttribute("aria-label", reduced.matches ?
+      "Animations off: reduced motion preference" : "Animate points one at a time");
+  }
+  function setAnimations(value) {
+    all = value;
+    preferences.write("animations", all ? "all" : "step");
+    step = 0;
+    paintFragments();
+  }
+  function syncUrl() {
+    const url = new URL(location.href);
+    if (inSlides()) url.searchParams.set("view", "slides");
+    else url.searchParams.delete("view");
+    url.hash = slides[index].id;
+    history.replaceState(null, "", url.href);
+  }
+  function focusSlide() {
+    const panel = surface(slides[index]);
+    if (!panel) return;
+    panel.tabIndex = -1;
+    if (panel.classList.contains("slide-content")) panel.setAttribute("role", "group");
+    panel.setAttribute("aria-roledescription", "slide");
+    panel.setAttribute("aria-label", `${index + 1} of ${slides.length}: ${label(slides[index])}`);
+    panel.focus({ preventScroll: true });
+  }
+  function measure() {
+    if (!inSlides()) return;
+    const panel = surface(slides[index]);
+    if (!panel) {
+      console.error("html-docs: missing authored slide-content: #" + slides[index].id);
+    } else if (panel.scrollHeight > panel.clientHeight + 1 || panel.scrollWidth > panel.clientWidth + 1) {
+      console.warn("html-docs: shorten the authored slide surface: #" + slides[index].id);
+    }
+  }
+  function go(next, atEnd = false) {
+    index = Math.max(0, Math.min(slides.length - 1, next));
+    slides.forEach(node => node.removeAttribute("data-slide-current"));
+    slides[index].setAttribute("data-slide-current", "");
+    step = atEnd ? fragments().length : 0;
+    paintFragments();
+    progress.textContent = `${index + 1} / ${slides.length}`;
+    if (dialog) $$("[data-go]", dialog).forEach((button, i) => button.setAttribute("aria-current", String(i === index)));
+    syncUrl();
+    focusSlide();
+    requestAnimationFrame(measure);
+  }
+  function forward() {
+    if (!all && !reduced.matches && step < fragments().length) {
+      step++;
+      paintFragments();
+    } else go(index + 1);
+  }
+  function back() {
+    if (!all && !reduced.matches && step > 0) {
+      step--;
+      paintFragments();
+    } else go(index - 1, true);
+  }
+  function wake() {
+    root.setAttribute("data-chrome", "awake");
+    clearTimeout(timer);
+    timer = setTimeout(() => root.removeAttribute("data-chrome"), 2400);
+  }
+  function setView(present) {
+    if (present) {
+      document.dispatchEvent(new Event("html-docs:present"));
+      root.dataset.view = "slides";
+      const wanted = slides.findIndex(node => "#" + node.id === location.hash);
+      go(wanted < 0 ? index : wanted);
+      wake();
+    } else {
+      if (inSlides()) root.removeAttribute("data-view");
+      slides.forEach(node => node.removeAttribute("data-slide-current"));
+      $$(".chapter-label").forEach(heading => {
+        ["aria-label", "aria-roledescription", "tabindex"].forEach(name => heading.removeAttribute(name));
+      });
+      const node = slides[index];
+      const cardToggle = $(":scope > .card-head .card-toggle", node);
+      if (cardToggle?.getAttribute("aria-expanded") === "false") cardToggle.click();
+      (cardToggle || toggle).focus({ preventScroll: true });
+      node.scrollIntoView({ block: "start" });
+      syncUrl();
+    }
+    toggle.setAttribute("aria-pressed", String(present));
+    preferences.keepAwake(present);
+  }
+  function openIndex() {
+    if (!dialog) {
+      dialog = document.createElement("dialog");
+      dialog.className = "slide-index";
+      dialog.setAttribute("aria-label", "Slide index");
+      dialog.addEventListener("close", focusSlide);
+      const heading = document.createElement("h2");
+      heading.textContent = "Jump to a slide";
+      const close = document.createElement("button");
+      close.className = "index-close";
+      close.textContent = "Close";
+      close.addEventListener("click", () => dialog.close());
+      const list = document.createElement("ol");
+      slides.forEach((node, i) => {
+        const li = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.go = String(i);
+        button.textContent = `${String(i + 1).padStart(2, "0")}  ${label(node)}`;
+        button.addEventListener("click", () => {
+          dialog.close();
+          go(i);
+        });
+        li.append(button);
+        list.append(li);
+      });
+      dialog.append(heading, close, list);
+      document.body.append(dialog);
+    }
+    $$("[data-go]", dialog).forEach((button, i) => button.setAttribute("aria-current", String(i === index)));
+    dialog.showModal();
+    $('[aria-current="true"]', dialog).focus();
+  }
+  animation.addEventListener("click", () => setAnimations(!all));
+  toggle.addEventListener("click", () => setView(!inSlides()));
+  nav.addEventListener("click", event => {
+    const action = event.target.closest("[data-slide]")?.dataset.slide;
+    if (action === "prev") back();
+    if (action === "next") forward();
+    if (action === "index") openIndex();
+  });
+  document.addEventListener("keydown", event => {
+    if (!inSlides() || $("dialog[open]") || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.target.closest("input, select, textarea, [contenteditable]") && event.key !== "Escape") return;
+    if (event.target.closest("button, a") && [" ", "Enter"].includes(event.key)) return;
+    const actions = {
+      ArrowRight: forward, " ": forward, ArrowLeft: back,
+      PageDown: () => go(index + 1), PageUp: () => go(index - 1, true),
+      Home: () => go(0), End: () => go(slides.length - 1, true),
+      o: openIndex, a: () => setAnimations(!all), Escape: () => setView(false),
+      f: () => {
+        const action = document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen();
+        action.catch(() => { progress.textContent += " | Full screen unavailable"; });
+      },
+    };
+    const action = actions[event.key] || actions[event.key.toLowerCase()];
+    if (action) { event.preventDefault(); action(); }
+  });
+  document.addEventListener("click", event => {
+    if (inSlides() && !event.target.closest("button, a, input, select, textarea, dialog")) forward();
+  });
+  let touch;
+  document.addEventListener("touchstart", event => {
+    touch = inSlides() && !event.target.closest("button, a, dialog") ? event.changedTouches[0].clientX : null;
+  }, { passive: true });
+  document.addEventListener("touchend", event => {
+    if (!inSlides() || touch === null) return;
+    const delta = event.changedTouches[0].clientX - touch;
+    touch = null;
+    if (Math.abs(delta) > 45) { if (delta < 0) forward(); else back(); }
+  }, { passive: true });
+  document.addEventListener("mousemove", () => { if (inSlides()) wake(); }, { passive: true });
+  window.addEventListener("resize", measure);
+  window.addEventListener("hashchange", () => {
+    const wanted = slides.findIndex(node => "#" + node.id === location.hash);
+    if (inSlides() && wanted >= 0 && wanted !== index) go(wanted);
+  });
+  reduced.addEventListener("change", paintFragments);
+  paintFragments();
+  if (inSlides() || new URLSearchParams(location.search).get("view") === "slides") setView(true);
+})();
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else { boot(); }
+})();
+</script>
+<script>
+(function () {
+  function boot() {
+/* html-docs / sheet view: switches a companion sheet on and off, and reports
+   pages that no longer fit their paper. Content stays in the HTML. */
+(() => {
+  "use strict";
+  const root = document.documentElement;
+  const sheet = document.querySelector(".sheet");
+  const toggle = document.querySelector('[data-action="toggle-sheet"]');
+  const pages = sheet ? Array.from(sheet.querySelectorAll(".sheet-page")) : [];
+
+  function measure() {
+    if (!sheet || !sheet.offsetParent) return;
+    pages.forEach((page, i) => {
+      if (page.scrollHeight > page.clientHeight + 1 || page.scrollWidth > page.clientWidth + 1) {
+        console.warn("html-docs: sheet page " + (i + 1) + " overflows its paper. Shorten it or add a page: #" + (page.id || "sheet"));
+      }
+    });
+  }
+
+  if (!sheet || !toggle) {
+    if (root.dataset.view === "sheet") root.removeAttribute("data-view");
+    if (sheet) addEventListener("load", measure);
+    return;
+  }
+
+  const inSheet = () => root.dataset.view === "sheet";
+  function syncUrl() {
+    const url = new URL(location.href);
+    if (inSheet()) url.searchParams.set("view", "sheet");
+    else if (url.searchParams.get("view") === "sheet") url.searchParams.delete("view");
+    history.replaceState(null, "", url.href);
+  }
+  function setSheet(on) {
+    if (on && root.dataset.view === "slides") document.querySelector('[data-action="toggle-slides"]')?.click();
+    if (on) {
+      root.dataset.view = "sheet";
+      scrollTo(0, 0);
+    } else if (inSheet()) {
+      root.removeAttribute("data-view");
+    }
+    toggle.setAttribute("aria-pressed", String(on));
+    syncUrl();
+    requestAnimationFrame(measure);
+  }
+
+  toggle.addEventListener("click", () => setSheet(!inSheet()));
+  document.addEventListener("html-docs:present", () => toggle.setAttribute("aria-pressed", "false"));
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !inSheet() || document.querySelector("dialog[open]")) return;
+    event.preventDefault();
+    setSheet(false);
+    toggle.focus({ preventScroll: true });
+  });
+  addEventListener("load", measure);
+  if (inSheet()) setSheet(true);
+})();
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else { boot(); }
+})();
+</script>
+</head>
+
+<body>
+<div class="controls" role="group" aria-label="Article controls">
+  <button type="button" class="ctrl" data-action="expand-all">Expand all</button>
+  <button type="button" class="ctrl" data-action="collapse-all">Collapse all</button>
+  <button type="button" class="ctrl" data-action="print" aria-label="Save the current view as PDF or print it">PDF</button>
+  <button type="button" class="ctrl" data-action="toggle-print-theme">PDF theme: Light</button>
+  <button type="button" class="ctrl" data-action="toggle-theme">Dark</button>
+  <button type="button" class="ctrl" data-action="toggle-accent">Accent: Blue</button>
+</div>
+<div class="doc">
+  <header class="doc-header" id="opening">
+    <p class="eyebrow">Azure / executable learning lab</p>
+    <h1>Rescue the order.<br>Choose who owns the flow.</h1>
+    <p class="subtitle">Compare a managed visual workflow with a durable Python program.
+      The AI and supplier tools stay the same; the orchestration does not.</p>
+    <p>Verified Azure runs: <time datetime="2026-12-08">8 December 2026</time>.
+      All orders, suppliers and ERP records are fictional.</p>
+  </header>
+
+  <nav class="toc" aria-label="Contents"><p class="toc-label">Explore</p><ol style="display:flex;flex-wrap:wrap;gap:12px 32px;list-style:none;padding-left:0">
+    <li><a href="#ch-order">The order</a></li><li><a href="#ch-control">The control plane</a></li>
+    <li><a href="#ch-proof">The proof</a></li><li><a href="#ch-operate">Run it</a></li>
+  </ol></nav>
+
+  <main>
+    <section class="chapter" id="ch-order">
+      <h2 class="chapter-label">The order</h2>
+      <article class="card card--lead" id="card-rescue" data-open>
+        <h3 class="card-head"><button type="button" class="card-toggle" aria-expanded="true">
+          <span class="card-num" aria-hidden="true"></span><span class="card-titles">
+            <span class="card-title">AI proposes. Code decides what can be bought.</span>
+            <span class="card-sub">200 bolts. Friday delivery. An 8% spending boundary.</span>
+          </span><span class="card-mark" aria-hidden="true"></span></button></h3>
+        <div class="card-body">
+          <div class="summary-grid">
+            <div class="summary-item"><span class="summary-label">Request</span>The original supplier cannot deliver 200 M8 steel bolts by 11 December.</div>
+            <div class="summary-item"><span class="summary-label">Boundary</span>The original $2,000 order may rise to $2,160 without human approval.</div>
+            <div class="summary-item"><span class="summary-label">Outcome</span>A substitute costs $2,100; the approval scenario costs $2,240.</div>
+          </div>
+          <svg viewBox="0 0 1000 260" role="img" aria-labelledby="flow-title flow-desc" style="width:100%;font-family:var(--font-sans);font-size:17px">
+            <title id="flow-title">Six steps rescue a fictional order</title>
+            <desc id="flow-desc">AI extracts the request, two supplier requests run in parallel,
+              generated Python normalizes offers in an isolated sandbox, deterministic costing
+              applies the eight percent rule, a human approves exceptions, and the ERP revalidates before reserving.</desc>
+            <defs><marker id="flow-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10" fill="var(--accent)"/></marker></defs>
+            <g fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5">
+              <rect x="5" y="85" width="145" height="90" rx="10"/><rect x="180" y="30" width="145" height="80" rx="10"/>
+              <rect x="180" y="150" width="145" height="80" rx="10"/><rect x="365" y="85" width="155" height="90" rx="10"/>
+              <rect x="555" y="85" width="125" height="90" rx="10"/><rect x="715" y="85" width="125" height="90" rx="10"/>
+              <rect x="875" y="85" width="120" height="90" rx="10"/>
+            </g>
+            <g stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#flow-arrow)">
+              <path d="M150 130H165V70H178"/><path d="M165 130V190H178"/>
+              <path d="M325 70H345V130H362"/><path d="M325 190H345V130"/>
+              <path d="M520 130H552"/><path d="M680 130H712"/><path d="M840 130H872"/>
+            </g>
+            <g fill="var(--text)" text-anchor="middle">
+              <text x="77" y="123">Interpret</text><text x="77" y="149" fill="var(--text-muted)">AI extraction</text>
+              <text x="252" y="65">Supplier A</text><text x="252" y="91" fill="var(--text-muted)">USD fields</text>
+              <text x="252" y="185">Supplier B</text><text x="252" y="211" fill="var(--text-muted)">Nested cents</text>
+              <text x="442" y="123">Normalize</text><text x="442" y="149" fill="var(--text-muted)">AI + Sandbox</text>
+              <text x="617" y="123">Cost</text><text x="617" y="149" fill="var(--text-muted)">Integer cents</text>
+              <text x="777" y="123">Approve?</text><text x="777" y="149" fill="var(--text-muted)">Human gate</text>
+              <text x="935" y="123">Reserve</text><text x="935" y="149" fill="var(--text-muted)">Fresh check</text>
+            </g>
+          </svg>
+          <p class="source">Illustrative flow; amounts come from the synthetic fixtures in <code>demo.py</code>.
+            Actual results are recorded below. A quote is not a reservation.</p>
+        </div>
+      </article>
+    </section>
+
+    <section class="chapter" id="ch-control">
+      <h2 class="chapter-label">The control plane</h2>
+      <article class="card" id="card-two-owners" data-open>
+        <h3 class="card-head"><button type="button" class="card-toggle" aria-expanded="true">
+          <span class="card-num" aria-hidden="true"></span><span class="card-titles">
+            <span class="card-title">The same tools expose two different ownership models.</span>
+            <span class="card-sub">Switch the lens, not the business rules.</span>
+          </span><span class="card-mark" aria-hidden="true"></span></button></h3>
+        <div class="card-body">
+          <div class="tabs">
+            <div class="tablist" role="tablist" aria-label="Orchestration ownership">
+              <button type="button" role="tab" id="tab-automation" aria-controls="panel-automation" aria-selected="true">Logic Apps Automation</button>
+              <button type="button" role="tab" id="tab-dts" aria-controls="panel-dts" aria-selected="false" tabindex="-1">Durable Task SDK + DTS</button>
+            </div>
+            <div class="tabpanel" role="tabpanel" id="panel-automation" aria-labelledby="tab-automation" data-tab-label="Logic Apps Automation">
+              <ol class="sequence">
+                <li><span class="seq-title">Environment / App</span><span class="seq-note">Organize the workload.</span></li>
+                <li><span class="seq-title">Visual workflow</span><span class="seq-note">Branches, retries and waits.</span></li>
+                <li><span class="seq-title">Managed runtime</span><span class="seq-note">Executes the workflow.</span></li>
+              </ol>
+              <p>You own the definition and connections. The service owns workflow execution.
+                Our independent definition fans out HTTP calls, joins their results and polls
+                a proposal-bound approval. It does not call the Python orchestrator.</p>
+              <p class="warning"><strong>Execution status:</strong> The definition is authored, but preview
+                workflow deployment has not yet been verified. The actual preview environment and app are provisioned;
+                the browser and CLI use different accounts, so app access must be resolved first.
+                This is not a claim of a successful Automation run.
+                No classic Logic App is substituted.</p>
+              <pre><code>Interpret
+ +-- Quote_A --+
+ +-- Quote_B --+-- Normalize
+                  (ACA Sandbox)
+               -- Cost
+               -- Approve?
+               -- Reserve</code></pre>
+              <p class="source">Documented model: <a href="https://auto.azure.com/docs/features/workflows/">Automation workflows</a>.
+                Preview experience: <a href="https://auto.azure.com">auto.azure.com</a>.
+                Source: <code>automation.workflow.json</code>.</p>
+            </div>
+            <div class="tabpanel" role="tabpanel" id="panel-dts" aria-labelledby="tab-dts" data-tab-label="Durable Task SDK + DTS" hidden>
+              <ol class="sequence">
+                <li><span class="seq-title">Your Python worker</span><span class="seq-note">Runs orchestrator + activities.</span></li>
+                <li><span class="seq-title">DTS Consumption</span><span class="seq-note">Stores history and dispatches.</span></li>
+                <li><span class="seq-title">Replay</span><span class="seq-note">Reuses recorded results.</span></li>
+              </ol>
+              <p>You own both the program and its compute host. DTS is the managed backend,
+                not the worker. This demo runs the worker in an ACA Sandbox with explicit start/stop;
+                no claim is made that an idle sandbox wakes itself for gRPC work.</p>
+              <pre><code>quotes = yield task.when_all([
+    ctx.call_activity(quote, input={"run": run, "supplier": s},
+                      retry_policy=retry)
+    for s in ("A", "B")
+])
+# Model and network calls live inside activities.
+approval = ctx.wait_for_external_event("approval")
+winner = yield task.when_any([approval, expiry])</code></pre>
+              <p class="source">Observed cloud execution: Python <code>durabletask-azuremanaged 1.13.0</code>,
+                Consumption scheduler in Sweden Central. <a href="https://learn.microsoft.com/azure/durable-task/scheduler/durable-task-scheduler">Product documentation</a>.
+                Source: <code>dts.py</code>.</p>
+            </div>
+          </div>
+          <div class="note"><strong>Shared, not hidden:</strong> Both definitions call the same small authenticated
+            tools API, model, prompts and sandbox adapter. Each run has its own synthetic state.
+            Neither side delegates orchestration to the other.</div>
+        </div>
+      </article>
+      <article class="card" id="card-boundaries">
+        <h3 class="card-head"><button type="button" class="card-toggle" aria-expanded="false">
+          <span class="card-num" aria-hidden="true"></span><span class="card-titles">
+            <span class="card-title">Put uncertainty in activities, not in replay.</span>
+            <span class="card-sub">AI, sandbox execution and ERP effects have different boundaries.</span>
+          </span><span class="card-mark" aria-hidden="true"></span></button></h3>
+        <div class="card-body">
+          <div class="detail-grid">
+            <div class="detail-tile"><button type="button" class="detail-open"><span class="detail-title">AI generates a real adapter</span><span class="detail-summary">Python runs in an isolated ACA Sandbox, not in the orchestrator.</span><span class="detail-more" aria-hidden="true">Details</span></button>
+              <div class="detail-body"><p>The model maps flat USD fields and nested cent fields into one contract.
+                A fresh sandbox receives only fictional offers and source code, no credentials. HTTP egress is denied.
+                Execution has a ten-second command timeout; the sandbox is deleted in <code>finally</code>.
+                The host checks the returned data against the fixed supplier contract.</p></div></div>
+            <div class="detail-tile"><button type="button" class="detail-open"><span class="detail-title">Effects can repeat</span><span class="detail-summary">At-least-once activities need target-side deduplication.</span><span class="detail-more" aria-hidden="true">Details</span></button>
+              <div class="detail-body"><p>The synthetic ERP uses <code>run:reserve</code> as an operation ID and a SQLite
+                transaction to store one reservation. This illustrates idempotent effects, not exactly-once activity execution.
+                Approval is bound to the exact proposal hash and expires with the quote.</p></div></div>
+            <div class="detail-tile"><button type="button" class="detail-open"><span class="detail-title">Replay is not a stock check</span><span class="detail-summary">Revalidate immediately before reserving.</span><span class="detail-more" aria-hidden="true">Details</span></button>
+              <div class="detail-body"><p>DTS can reuse a previous quote result. The target must still check price,
+                availability and delivery before writing. The stale scenario changes fictional stock after approval
+                and intentionally fails without a reservation.</p></div></div>
+          </div>
+          <p class="source">Documented: <a href="https://learn.microsoft.com/azure/durable-task/common/programming-model-overview#activities">activity delivery semantics</a>;
+            <a href="https://learn.microsoft.com/azure/container-apps/sandboxes-overview">ACA Sandboxes</a>.
+            Native DTS On-demand Sandboxes is a separate private-preview integration and is not used here.</p>
+        </div>
+      </article>
+    </section>
+
+    <section class="chapter" id="ch-proof">
+      <h2 class="chapter-label">The proof</h2>
+      <article class="card" id="card-runs" data-open>
+        <h3 class="card-head"><button type="button" class="card-toggle" aria-expanded="true">
+          <span class="card-num" aria-hidden="true"></span><span class="card-titles">
+            <span class="card-title">Four real DTS runs exercise the interesting boundaries.</span>
+            <span class="card-sub">Recorded outcomes, not a performance benchmark.</span>
+          </span><span class="card-mark" aria-hidden="true"></span></button></h3>
+        <div class="card-body">
+          <div class="summary-grid">
+            <div class="summary-item"><span class="summary-label">Happy path</span>200 units reserve for $2,100, below the $2,160 limit.</div>
+            <div class="summary-item"><span class="summary-label">Transient retry</span>Supplier B fails once; attempt two succeeds. A is called once.</div>
+            <div class="summary-item"><span class="summary-label">Approval + crash</span>The $2,240 proposal resumes after a real worker kill. One reservation is written.</div>
+            <div class="summary-item"><span class="summary-label">Changed stock</span>Approval cannot override unavailable stock. The run fails; zero reservations are written.</div>
+          </div>
+          <div class="reveal"><button type="button" class="reveal-toggle" aria-expanded="false">Show exact run IDs and sandbox result</button>
+            <div class="reveal-body">
+              <pre><code>happy       dts-happy-a08f4897       COMPLETED  1 reservation
+retry       dts-retry-bcb29bb4       COMPLETED  B attempts: 2
+recovery    dts-approval-4789dd07    COMPLETED  1 reservation
+stale stock dts-stale-851d4da1       FAILED     0 reservations
+
+Sandbox result (happy run):
+exit_code: 0
+supplier A: unit_cents=1040, shipping_cents=2000, stock=300
+supplier B: unit_cents=1070, shipping_cents=2000, stock=300
+200 * 1040 + 2000 = 210000 cents</code></pre>
+              <p class="source">Source: the matching JSON files in the repository's <code>evidence/</code> directory,
+                including scheduler history and real sandbox IDs.
+                Single synthetic run per displayed scenario; latency and product superiority are not inferred.</p>
+            </div>
+          </div>
+          <p class="warning"><strong>Evidence boundary:</strong> These are observed DTS results.
+            The diagram is an explanation, not a product screenshot. Automation outcomes
+            and product UI captures remain unverified.</p>
+        </div>
+      </article>
+      <article class="card" id="card-recovery" data-open>
+        <h3 class="card-head"><button type="button" class="card-toggle" aria-expanded="true">
+          <span class="card-num" aria-hidden="true"></span><span class="card-titles">
+            <span class="card-title">The worker disappears. The durable decision does not.</span>
+            <span class="card-sub">Scrub the recorded recovery sequence.</span>
+          </span><span class="card-mark" aria-hidden="true"></span></button></h3>
+        <div class="card-body">
+          <svg viewBox="0 0 1000 245" role="img" aria-labelledby="replay-title replay-desc" style="width:100%;font-family:var(--font-sans);font-size:18px">
+            <title id="replay-title">A recorded recovery sequence</title>
+            <desc id="replay-desc">Proposal waiting; worker killed; human approval stored;
+              worker restarted; history replayed; one reservation written. No reservation exists while the worker is absent.</desc>
+            <g stroke="var(--border-strong)" stroke-width="2"><path d="M90 105H910"/></g>
+            <g fill="var(--surface)" stroke="var(--accent)" stroke-width="3">
+              <circle data-replay-node cx="90" cy="105" r="13"/><circle data-replay-node cx="290" cy="105" r="13"/>
+              <circle data-replay-node cx="490" cy="105" r="13"/><circle data-replay-node cx="690" cy="105" r="13"/>
+              <circle data-replay-node cx="910" cy="105" r="13"/>
+            </g>
+            <g fill="var(--text)" text-anchor="middle">
+              <text x="90" y="65">Wait</text><text x="290" y="65">Kill worker</text><text x="490" y="65">Approve</text>
+              <text x="690" y="65">Restart</text><text x="910" y="65">Reserve</text>
+              <text x="90" y="155" fill="var(--text-muted)">$2,240 proposal</text>
+              <text x="290" y="155" fill="var(--text-muted)">SIGKILL</text>
+              <text x="490" y="155" fill="var(--text-muted)">Stored in DTS</text>
+              <text x="690" y="155" fill="var(--text-muted)">Replay history</text>
+              <text x="910" y="155" fill="var(--text-muted)">One effect</text>
+            </g>
+            <path d="M265 184V198H610V184" fill="none" stroke="var(--accent)" stroke-width="2"/>
+            <text x="438" y="230" text-anchor="middle" fill="var(--text)">Worker absent: zero reservations</text>
+          </svg>
+          <div id="replay-control" hidden>
+            <label for="replay">Recorded stage</label>
+            <input id="replay" type="range" min="0" max="4" value="0" style="width:100%;accent-color:var(--accent)">
+            <output id="replay-output" for="replay" aria-live="polite">Waiting for approval; the quote is not reserved.</output>
+          </div>
+          <p>The verified kill-to-restart interval was 12.1 seconds. Approval arrived during the outage.
+            The generated adapter ran once across the restart; the target still revalidated stock.</p>
+          <p class="source">Observed: <code>evidence/recovery.json</code> and
+            <code>dts-approval-4789dd07.json</code>. The slider replays recorded stages locally;
+            it does not start a live run or animate a fabricated product UI.
+            Killing SDK compute is not a symmetric control over Automation's managed runtime.</p>
+        </div>
+      </article>
+    </section>
+
+    <section class="chapter" id="ch-operate">
+      <h2 class="chapter-label">Run it</h2>
+      <article class="card" id="card-operate">
+        <h3 class="card-head"><button type="button" class="card-toggle" aria-expanded="false">
+          <span class="card-num" aria-hidden="true"></span><span class="card-titles">
+            <span class="card-title">Keep the learning page online, not an idle worker.</span>
+            <span class="card-sub">Explicit start, exercise, stop and cleanup.</span>
+          </span><span class="card-mark" aria-hidden="true"></span></button></h3>
+        <div class="card-body">
+          <pre><code>python manage.py start
+python manage.py run happy
+python exercise.py
+python manage.py stop</code></pre>
+          <p>The API and worker run in an ACA Sandbox during a short operator session.
+            Expiring Entra tokens stay in private session files; mutable HTTP operations require a random bearer key.
+            Generated-code sandboxes never receive those tokens. The public learning page needs no credentials.</p>
+          <div class="summary-grid">
+            <div class="summary-item"><span class="summary-label">Compute</span>Demo processes exit after 25 minutes. Stop the sandbox explicitly; shutdown is not free storage.</div>
+            <div class="summary-item"><span class="summary-label">Retention</span>DTS Consumption retains history for at most 30 days. Repository evidence outlives the dashboard.</div>
+            <div class="summary-item"><span class="summary-label">Budget</span>The authorized $300 is a limit, not a hard Azure spending cap. Resource inventory is in the README.</div>
+          </div>
+          <p class="source"><a href="https://learn.microsoft.com/azure/durable-task/scheduler/durable-task-scheduler-billing">DTS billing and retention</a>;
+            <a href="https://learn.microsoft.com/azure/container-apps/sandboxes-overview">Sandbox lifecycle</a>.
+            Stopped CPU/RAM has no compute fee; disks and snapshots can still incur charges.</p>
+          <p class="verdict"><strong>Choose the maintenance surface:</strong> a visual workflow when the designer
+            is your team's natural handoff; a durable program when language tools and custom orchestration matter more.
+            Enterprise connectors are not exclusive to low-code.</p>
+        </div>
+      </article>
+      <article class="card" id="card-sources">
+        <h3 class="card-head"><button type="button" class="card-toggle" aria-expanded="false">
+          <span class="card-num" aria-hidden="true"></span><span class="card-titles">
+            <span class="card-title">Evidence has a boundary, and this lab keeps it visible.</span>
+            <span class="card-sub">Public documentation, synthetic data and observed Azure execution only.</span>
+          </span><span class="card-mark" aria-hidden="true"></span></button></h3>
+        <div class="card-body">
+          <p>No internal workplace content is used. No benchmark or production reliability claim is made.
+            The runtime is intentionally small: no migration framework, queue abstraction or production ERP.</p>
+          <div class="reveal"><button type="button" class="reveal-toggle" aria-expanded="false">Show the public evidence manifest</button>
+            <div class="reveal-body">
+              <p>Coverage: official documentation and SDK/API implementation metadata searched;
+                direct Azure execution observed. Internal and community sources are outside this implementation lab's scope.
+                Retrieval date: 8 December 2026.</p>
+              <ul>
+                <li><a href="https://auto.azure.com/docs/getting-started/setup/">Automation setup</a>,
+                  <a href="https://auto.azure.com/docs/features/workflows/">workflows</a>,
+                  <a href="https://auto.azure.com/docs/getting-started/pricing/">pricing</a>:
+                  web_fetch, 3 successful pages; updated 16 November 2026. Supports hierarchy, actions and preview-pricing caveat.</li>
+                <li><a href="https://learn.microsoft.com/azure/container-apps/sandboxes-quickstart-python-sdk">Sandbox SDK quickstart</a>:
+                  Microsoft Learn fetch, 1 successful page. Resolved SDK differs from an example import;
+                  actual installed API was inspected and executed.</li>
+                <li><a href="https://learn.microsoft.com/azure/container-apps/sandboxes-quickstart-cli">Sandbox CLI</a>,
+                  <a href="https://learn.microsoft.com/azure/container-apps/sandboxes-quickstart-bicep">Bicep</a>:
+                  web_fetch, 2 successful pages; updated 22 September 2026. Supports setup and lifecycle.</li>
+                <li><a href="https://learn.microsoft.com/azure/durable-task/sdks/quickstart-portable-durable-task-sdks">Durable Task quickstart</a>:
+                  Microsoft Learn fetch, 1 page consulted. Actual implementation uses installed Python SDK signatures.</li>
+                <li><a href="https://learn.microsoft.com/azure/durable-task/scheduler/durable-task-scheduler-billing">DTS billing</a>:
+                  web_fetch, 1 successful page; updated 29 November 2026. Supports separate compute billing and Consumption retention.</li>
+                <li><a href="https://learn.microsoft.com/azure/templates/microsoft.durabletask/2026-02-01/schedulers">Scheduler ARM schema</a>:
+                  Microsoft Learn search, 9 excerpts returned; schema supports the deployed Consumption resource.</li>
+                <li>Microsoft Learn searches: SDK discovery (10 excerpts), Sandbox API/CLI (10), identity (10);
+                  identity search consulted but unused. Approved Microsoft package feed: exact pinned SDK versions resolved successfully.</li>
+                <li><a href="https://prices.azure.com/api/retail/prices">Azure Retail Prices API</a>:
+                  structured PowerShell retrieval, 17 Sweden Central Container Apps meters returned;
+                  no DTS rate returned by that query. Storage rates are not proof of total billed cost.</li>
+                <li>Unused failed lookups (web_fetch, HTTP 404): guessed Sandbox quickstart,
+                  Sandbox get-started CLI, Durable Task Python overview and scheduler-create quickstart URLs.
+                  Correct links were subsequently obtained from Microsoft Learn search.</li>
+                <li><a href="https://learn.microsoft.com/azure/templates/microsoft.logic/automationprojects">Automation ARM schema</a>
+                  (updated 20 July 2026), <a href="https://learn.microsoft.com/azure/logic-apps/automation/quickstart-create-dynamic-automation-projects">project quickstart</a>
+                  (updated 12 June 2026), and <a href="https://auto.azure.com/docs/">documentation home</a>:
+                  web_fetch, 3 successful pages; supports provisioning and setup, not an executed workflow.</li>
+                <li>Automation access investigation: web_fetch of setup, pricing and permissions (3 pages);
+                  Microsoft Learn member-role search (10 excerpts). A project owner and a browser user are different identities;
+                  environment/app membership is separate from sharing a tenant.</li>
+                <li><a href="https://learn.microsoft.com/azure/durable-task/scheduler/durable-task-scheduler-dashboard">DTS dashboard</a>:
+                  Microsoft Learn search, 10 excerpts; supports dashboard access and role requirements.</li>
+                <li>Observed evidence: four displayed DTS runs, their Sandbox executions and recovery snapshots
+                  in <code>evidence/</code>. Automation environment/app ARM provisioning succeeded.
+                  Product portal access is observed; workflow execution and product captures are pending.</li>
+                <li>Azure Cost Management query: one successful resource-group-scoped month-to-date query,
+                  no posted rows on 8 December 2026. This is delayed billing data, not a zero-cost result.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+  <section class="takeaway" id="closing"><p>Make AI flexible at the edges; make the purchase boundary deterministic.</p></section>
+  <footer class="doc-footer"><span>English educational demo / public sources / fictional business data.
+    <a href="https://github.com/tkubica12/azure-ai-workflow-orchestration">Source and reproducible evidence</a>.</span></footer>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const control = document.getElementById("replay-control");
+  const slider = document.getElementById("replay");
+  const output = document.getElementById("replay-output");
+  const stages = [
+    "Waiting for approval; the quote is not reserved.",
+    "The Python worker is killed. DTS still holds its history.",
+    "Approval is persisted while the worker is absent. Zero ERP reservations.",
+    "The worker restarts and replays recorded results. The adapter does not rerun.",
+    "Fresh stock check passes. The ERP records one idempotent reservation."
+  ];
+  control.hidden = false;
+  const update = () => {
+    output.textContent = stages[Number(slider.value)];
+    document.querySelectorAll("[data-replay-node]").forEach((node, index) => {
+      node.setAttribute("fill", index === Number(slider.value) ? "var(--accent)" : "var(--surface)");
+    });
+  };
+  slider.addEventListener("input", update);
+  update();
+});
+</script>
+</body>
+</html>

@@ -1,2 +1,179 @@
-# azure-ai-workflow-orchestration
-A visual, hands-on comparison of Azure Logic Apps Automation and Durable Task Scheduler with AI and ACA Sandboxes
+# Rescue the order: two ways to orchestrate AI on Azure
+
+A small, visual learning lab comparing **Azure Logic Apps Automation (public preview)**
+with **the Durable Task SDK + Azure Durable Task Scheduler (DTS)**.
+All business data is fictional. This is not a production reference architecture.
+
+**Read:** [Azure-hosted interactive learning page](https://red-pond-01e604603.4.azurestaticapps.net/).
+Editable source: [`docs/index.html`](docs/index.html).
+Offline, single-file copy: [`docs/index.standalone.html`](docs/index.standalone.html).
+Read view only; no generated PDF files.
+
+## What actually ran
+
+| Scenario | Real DTS instance | Observed outcome |
+|---|---|---|
+| Happy | `dts-happy-a08f4897` | 200 units reserved for $2,100 |
+| Transient supplier failure | `dts-retry-bcb29bb4` | B succeeds on attempt 2; A called once |
+| Approval + worker crash | `dts-approval-4789dd07` | Approval queued during verified worker outage; one reservation after restart |
+| Stock changes during approval | `dts-stale-851d4da1` | Revalidation fails; zero reservations |
+
+[`evidence/`](evidence/) contains real scheduler history, generated adapter source,
+Sandbox IDs, activity traces and before/during/after recovery snapshots.
+The recovery worker was absent for 12.1 seconds. The adapter executed once across replay.
+These are functional demonstrations, not comparative performance measurements.
+
+**Still unverified:** Automation workflow deployment/execution and actual product UI
+screenshots/recordings. A separate Automation definition is provided, not a classic
+Logic App relabeled as Automation. Product diagrams are explicitly illustrative.
+The preview environment and app are provisioned. The portal uses a different user
+from the CLI; matching the tenant alone does not grant environment/app access.
+
+## The six steps
+
+Interpret the request with AI; request two supplier offers in parallel; ask AI for
+a Python adapter and **actually execute it in an ACA Sandbox**; calculate in integer
+cents; pause for approval above 8%; revalidate and reserve in a synthetic ERP.
+
+`demo.py` contains shared tools and fixtures, **not an orchestrator**.
+`dts.py` owns the independent Python orchestration. `automation.workflow.json` owns
+the independent visual workflow. `server.py` is a tiny authenticated tools API.
+Both use the same model, prompts, contracts and isolated per-run synthetic data.
+
+AI proposes; deterministic code enforces the boundary. Activities are at least once.
+The target deduplicates `run:reserve` in one SQLite transaction. Approval is bound to
+the exact proposal hash. Recorded quotes are not reservations or fresh availability.
+
+## Run a short demo session
+
+Python 3.13, Azure CLI, and an operator already authorized for the demo subscription
+are required. The selected subscription is explicit in the scripts; no shared Azure
+CLI default is changed.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install --index-url https://packagefeedproxy.microsoft.io/pypi/simple/ -r requirements.txt
+# If needed: az login --use-device-code
+.\.venv\Scripts\python manage.py start
+.\.venv\Scripts\python manage.py run happy
+.\.venv\Scripts\python manage.py run approval
+.\.venv\Scripts\python manage.py status <run-id>
+.\.venv\Scripts\python manage.py approve <run-id>
+.\.venv\Scripts\python manage.py capture <run-id>
+.\.venv\Scripts\python manage.py stop
+```
+
+`python exercise.py` runs the real retry, approval/crash/restart and stale-stock cases.
+It is a live cloud exercise and incurs usage. `python -m unittest -q test_demo`
+checks boundary, approval, deduplication and stale-stock behavior locally without Azure.
+
+The operator needs **Durable Task Data Contributor** on the demo task hub,
+**Container Apps SandboxGroup Data Owner** on the sandbox group, and model inference
+permission on the existing Foundry account. Provisioning also requires resource
+creation access. `python manage.py provision` deploys `infra.bicep`; grant data roles
+explicitly at the narrow resource scope before running.
+Publishing the website uses the Static Web Apps deployment token. Keep it private.
+This subscription enforces private Storage networking, so the teaching page uses
+purpose-built Static Web Apps rather than exempting or weakening that policy.
+
+The host uses **expiring Entra delegation** for a short demonstration, not a
+service-principal secret or permanent cloud login. `manage.py start` obtains tokens
+from the local Azure CLI, places them in the host Sandbox with mode `0600`, and saves
+only host location and a random tools key under ignored `.local/`.
+Never commit that directory, tokens, an Automation trigger URL, or private logs.
+Generated-code sandboxes receive no credentials and deny HTTP egress.
+
+Processes exit after 25 minutes. The Sandbox also has an idle-suspend policy, but
+outbound gRPC is not an on-demand wake mechanism. **Always run `manage.py stop`.**
+This freezes compute; disk storage can remain billable. Starting a new session
+creates new synthetic state. Capture evidence before stopping.
+
+### Automation preview
+
+The actual preview resource type is `Microsoft.Logic/automationProjects`, API
+`2026-04-01-preview`, not `Microsoft.Logic/workflows`.
+The portal calls its top level an Environment; the ARM resource retains the
+`automationProjects` name.
+
+In the preview portal, create/open the dedicated environment and app, create a
+workflow, and review `automation.workflow.json` in code view. The workflow-definition
+schema and preview deployment have not yet been validated together.
+Set `toolsUrl` from `.local/session.json` and `demoKey` as a secret parameter.
+HTTP inputs are marked secure so the key is not displayed in execution inputs.
+Publish only after validation. The loop polls the same proposal-bound approval
+record every five seconds, up to 20 minutes; DTS uses a durable external event instead.
+
+To invoke a configured Automation HTTP trigger, put its private URL in
+`AUTOMATION_TRIGGER_URL` and run `python manage.py run happy --engine automation`.
+The workflow returns 202 and continues asynchronously. `manage.py approve` writes
+the approval record; for DTS it also raises the external event.
+
+## Resources, costs and cleanup
+
+Runtime region: **Sweden Central**; Static Web Apps Free: **West Europe**.
+Dedicated resource group: **`rg-workflow-rescue-demo`**.
+Authorized total budget: **USD 300**. This is not an enforced spending cap.
+
+| Resource | Billing/lifecycle |
+|---|---|
+| `rescue-nvxesfbeo32du`, task hub `rescue` | DTS **Consumption**; no dedicated capacity; dispatched-action billing |
+| Sandbox group `rescue` | Max 3 sandboxes; 1 vCPU / 2 GiB defaults; generated-code sandboxes deleted after execution |
+| Host Sandbox | Short-lived API + worker; explicitly stopped after evidence capture |
+| Static Web App `rescue-learning-nvxesfbeo32du` | Free plan, public read-only HTML; no paid web compute |
+| Automation `rescue-learning` / `rescue-app` | Actual preview resources provisioned; workflow execution and rates/grants not yet verified |
+| Existing `tomaskubica-foundry-resource` | Shared existing model `foundry-showcase-guardrail` (gpt-5.4-mini); only demo inference usage is attributable here |
+
+**Planning allowance, not a measured bill:** reserve $25 for this small batch of runs
+and $10/month for retained sandbox storage, with no compute deliberately left running.
+Automation preview pricing is unresolved; do not leave an unused preview environment
+running or infer its rate from classic Logic Apps. Verify Cost Management after usage
+has posted. The $300 authorization must not be interpreted as permission for
+unbounded recurring spend.
+
+The public Retail Prices API queried on 8 December 2026 lists Sandbox hot storage at
+**$0.12/GiB-month** and cold storage at **$0.023/GiB-month** in Sweden Central.
+A retained 10 GiB disk is therefore $1.20/month hot or $0.23/month cold before other
+meters, tax or discounts. The API also returns Standard ACA CPU/RAM meters; this lab
+does not assume those establish every Sandbox compute charge. Actual billed cost
+can lag and is not reported as zero.
+An 8 December 2026 month-to-date Cost Management query scoped to this resource group
+returned no posted rows. It is not a measured zero-dollar bill.
+
+```powershell
+# Stop compute, retain history and site:
+.\.venv\Scripts\python manage.py stop
+
+# Delete only this demo's Azure resources, including the public learning site:
+az group delete --name rg-workflow-rescue-demo --subscription 673af34d-6b28-41dc-bc7b-f507418045e6 --yes --no-wait
+```
+
+The existing Foundry account is outside the demo group and is **not** deleted.
+Deleting the host also deletes its local synthetic ERP database; repository evidence
+is the durable teaching record. No stock, customer, supplier or production ERP is touched.
+
+## Edit the learning page
+
+Four chapters, seven cards. The canonical `html-docs` runtime provides theme/accent
+controls, accessible tabs/reveals and independent print appearance. Text remains
+available offline with JavaScript disabled. The recovery slider changes only a
+local explanatory diagram, not live infrastructure.
+The publish command requires Azure Static Web Apps CLI 2.1.0 from your approved npm
+registry. Only the single exported HTML file is uploaded.
+
+```powershell
+node docs\assets\sync-head.js --check docs\index.html
+node docs\assets\bundle.js docs\index.html
+node docs\assets\validate.js docs\index.html
+node docs\assets\validate.js docs\index.standalone.html
+
+# Publish only the offline file (as the default index), not private session data:
+New-Item -ItemType Directory -Force .local\site | Out-Null
+Copy-Item docs\index.standalone.html .local\site\index.html
+$env:SWA_CLI_DEPLOYMENT_TOKEN = az staticwebapp secrets list --name rescue-learning-nvxesfbeo32du --resource-group rg-workflow-rescue-demo --subscription 673af34d-6b28-41dc-bc7b-f507418045e6 --query properties.apiKey -o tsv
+swa deploy .local\site --env production
+Remove-Item Env:\SWA_CLI_DEPLOYMENT_TOKEN
+```
+
+The bundled runtime is MIT-licensed; see `docs/LICENSE`. The notice travels in the
+standalone HTML. Public documentation links and the evidence manifest are embedded
+in the final card. No internal M365 material or generated product screenshots are used.

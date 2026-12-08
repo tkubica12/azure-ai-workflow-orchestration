@@ -1,0 +1,441 @@
+{
+  "run": "dts-approval-4789dd07",
+  "crashed_at": 1796716794.462222,
+  "restarted_at": 1796716806.5676713,
+  "before": {
+    "run": {
+      "id": "dts-approval-4789dd07",
+      "engine": "dts",
+      "scenario": "approval",
+      "created": 1796716774.4032133,
+      "proposal": "{\"run\": \"dts-approval-4789dd07\", \"offer\": {\"supplier\": \"A\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1110, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}, \"quantity\": 200, \"total_cents\": 224000, \"approval_required\": true, \"hash\": \"2f43abf2451d972d050a23683bb27b8648a66dcaf3c028f9a4a579d8910c05c2\"}",
+      "approval": null
+    },
+    "events": [
+      {
+        "at": 1796716774.4061685,
+        "step": "begin",
+        "detail": {
+          "run": "dts-approval-4789dd07",
+          "scenario": "approval",
+          "request": "Rescue 200 M8 steel bolts by 2026-12-11. Original cost USD 2000. Allow at most 8% extra, otherwise ask a human."
+        }
+      },
+      {
+        "at": 1796716775.8214417,
+        "step": "interpret",
+        "detail": {
+          "quantity": 200,
+          "spec": "M8 steel bolts",
+          "deadline": "2026-12-11",
+          "original_total_cents": 200000,
+          "max_increase_percent": 8
+        }
+      },
+      {
+        "at": 1796716775.8413424,
+        "step": "quote-attempt",
+        "detail": {
+          "supplier": "A",
+          "attempt": 1
+        }
+      },
+      {
+        "at": 1796716775.8436396,
+        "step": "quote",
+        "detail": {
+          "vendor": "A",
+          "item": "M8 steel bolts",
+          "available": 300,
+          "each_usd": 11.1,
+          "freight_usd": 20,
+          "arrives": "2026-12-11",
+          "revision": 1
+        }
+      },
+      {
+        "at": 1796716775.8502803,
+        "step": "quote-attempt",
+        "detail": {
+          "supplier": "B",
+          "attempt": 1
+        }
+      },
+      {
+        "at": 1796716775.8525705,
+        "step": "quote",
+        "detail": {
+          "supplier_code": "B",
+          "description": "M8 steel bolts",
+          "inventory": "300",
+          "price": {
+            "cents": 1140,
+            "freight_cents": 2000
+          },
+          "delivery_date": "2026-12-11",
+          "revision": 1
+        }
+      },
+      {
+        "at": 1796716778.4132426,
+        "step": "sandbox",
+        "detail": {
+          "sandbox_id": "c70cfd81-951d-4817-b35d-92c5ba68e9e2",
+          "code": "def normalize(rows):\n    out = []\n    for row in rows:\n        if 'vendor' in row:\n            out.append({\n                'supplier': row.get('vendor'),\n                'spec': row.get('item'),\n                'stock': int(row.get('available', 0)),\n                'unit_cents': int(round(float(row.get('each_usd', 0)) * 100)),\n                'shipping_cents': int(round(float(row.get('freight_usd', 0)) * 100)),\n                'delivery': row.get('arrives'),\n                'version': int(row.get('revision', 0)),\n            })\n        else:\n            price = row.get('price', {}) or {}\n            out.append({\n                'supplier': row.get('supplier_code'),\n                'spec': row.get('description'),\n                'stock': int(row.get('inventory', 0)),\n                'unit_cents': int(price.get('cents', 0)),\n                'shipping_cents': int(price.get('freight_cents', 0)),\n                'delivery': row.get('delivery_date'),\n                'version': int(row.get('revision', 0)),\n            })\n    return out",
+          "exit_code": 0,
+          "offers": [
+            {
+              "supplier": "A",
+              "spec": "M8 steel bolts",
+              "stock": 300,
+              "unit_cents": 1110,
+              "shipping_cents": 2000,
+              "delivery": "2026-12-11",
+              "version": 1
+            },
+            {
+              "supplier": "B",
+              "spec": "M8 steel bolts",
+              "stock": 300,
+              "unit_cents": 1140,
+              "shipping_cents": 2000,
+              "delivery": "2026-12-11",
+              "version": 1
+            }
+          ]
+        }
+      },
+      {
+        "at": 1796716778.656081,
+        "step": "cost",
+        "detail": {
+          "run": "dts-approval-4789dd07",
+          "offer": {
+            "supplier": "A",
+            "spec": "M8 steel bolts",
+            "stock": 300,
+            "unit_cents": 1110,
+            "shipping_cents": 2000,
+            "delivery": "2026-12-11",
+            "version": 1
+          },
+          "quantity": 200,
+          "total_cents": 224000,
+          "approval_required": true,
+          "hash": "2f43abf2451d972d050a23683bb27b8648a66dcaf3c028f9a4a579d8910c05c2"
+        }
+      },
+      {
+        "at": 1796716780.3206017,
+        "step": "explanation",
+        "detail": {
+          "explanation": "Approval is required for this purchase, so it cannot be auto-approved."
+        }
+      }
+    ],
+    "reservations": []
+  },
+  "while_worker_stopped": {
+    "run": {
+      "id": "dts-approval-4789dd07",
+      "engine": "dts",
+      "scenario": "approval",
+      "created": 1796716774.4032133,
+      "proposal": "{\"run\": \"dts-approval-4789dd07\", \"offer\": {\"supplier\": \"A\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1110, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}, \"quantity\": 200, \"total_cents\": 224000, \"approval_required\": true, \"hash\": \"2f43abf2451d972d050a23683bb27b8648a66dcaf3c028f9a4a579d8910c05c2\"}",
+      "approval": "{\"hash\": \"2f43abf2451d972d050a23683bb27b8648a66dcaf3c028f9a4a579d8910c05c2\", \"approved\": true}"
+    },
+    "events": [
+      {
+        "at": 1796716774.4061685,
+        "step": "begin",
+        "detail": {
+          "run": "dts-approval-4789dd07",
+          "scenario": "approval",
+          "request": "Rescue 200 M8 steel bolts by 2026-12-11. Original cost USD 2000. Allow at most 8% extra, otherwise ask a human."
+        }
+      },
+      {
+        "at": 1796716775.8214417,
+        "step": "interpret",
+        "detail": {
+          "quantity": 200,
+          "spec": "M8 steel bolts",
+          "deadline": "2026-12-11",
+          "original_total_cents": 200000,
+          "max_increase_percent": 8
+        }
+      },
+      {
+        "at": 1796716775.8413424,
+        "step": "quote-attempt",
+        "detail": {
+          "supplier": "A",
+          "attempt": 1
+        }
+      },
+      {
+        "at": 1796716775.8436396,
+        "step": "quote",
+        "detail": {
+          "vendor": "A",
+          "item": "M8 steel bolts",
+          "available": 300,
+          "each_usd": 11.1,
+          "freight_usd": 20,
+          "arrives": "2026-12-11",
+          "revision": 1
+        }
+      },
+      {
+        "at": 1796716775.8502803,
+        "step": "quote-attempt",
+        "detail": {
+          "supplier": "B",
+          "attempt": 1
+        }
+      },
+      {
+        "at": 1796716775.8525705,
+        "step": "quote",
+        "detail": {
+          "supplier_code": "B",
+          "description": "M8 steel bolts",
+          "inventory": "300",
+          "price": {
+            "cents": 1140,
+            "freight_cents": 2000
+          },
+          "delivery_date": "2026-12-11",
+          "revision": 1
+        }
+      },
+      {
+        "at": 1796716778.4132426,
+        "step": "sandbox",
+        "detail": {
+          "sandbox_id": "c70cfd81-951d-4817-b35d-92c5ba68e9e2",
+          "code": "def normalize(rows):\n    out = []\n    for row in rows:\n        if 'vendor' in row:\n            out.append({\n                'supplier': row.get('vendor'),\n                'spec': row.get('item'),\n                'stock': int(row.get('available', 0)),\n                'unit_cents': int(round(float(row.get('each_usd', 0)) * 100)),\n                'shipping_cents': int(round(float(row.get('freight_usd', 0)) * 100)),\n                'delivery': row.get('arrives'),\n                'version': int(row.get('revision', 0)),\n            })\n        else:\n            price = row.get('price', {}) or {}\n            out.append({\n                'supplier': row.get('supplier_code'),\n                'spec': row.get('description'),\n                'stock': int(row.get('inventory', 0)),\n                'unit_cents': int(price.get('cents', 0)),\n                'shipping_cents': int(price.get('freight_cents', 0)),\n                'delivery': row.get('delivery_date'),\n                'version': int(row.get('revision', 0)),\n            })\n    return out",
+          "exit_code": 0,
+          "offers": [
+            {
+              "supplier": "A",
+              "spec": "M8 steel bolts",
+              "stock": 300,
+              "unit_cents": 1110,
+              "shipping_cents": 2000,
+              "delivery": "2026-12-11",
+              "version": 1
+            },
+            {
+              "supplier": "B",
+              "spec": "M8 steel bolts",
+              "stock": 300,
+              "unit_cents": 1140,
+              "shipping_cents": 2000,
+              "delivery": "2026-12-11",
+              "version": 1
+            }
+          ]
+        }
+      },
+      {
+        "at": 1796716778.656081,
+        "step": "cost",
+        "detail": {
+          "run": "dts-approval-4789dd07",
+          "offer": {
+            "supplier": "A",
+            "spec": "M8 steel bolts",
+            "stock": 300,
+            "unit_cents": 1110,
+            "shipping_cents": 2000,
+            "delivery": "2026-12-11",
+            "version": 1
+          },
+          "quantity": 200,
+          "total_cents": 224000,
+          "approval_required": true,
+          "hash": "2f43abf2451d972d050a23683bb27b8648a66dcaf3c028f9a4a579d8910c05c2"
+        }
+      },
+      {
+        "at": 1796716780.3206017,
+        "step": "explanation",
+        "detail": {
+          "explanation": "Approval is required for this purchase, so it cannot be auto-approved."
+        }
+      },
+      {
+        "at": 1796716794.8854432,
+        "step": "approval",
+        "detail": {
+          "hash": "2f43abf2451d972d050a23683bb27b8648a66dcaf3c028f9a4a579d8910c05c2",
+          "approved": true
+        }
+      }
+    ],
+    "reservations": []
+  },
+  "after": {
+    "run": {
+      "id": "dts-approval-4789dd07",
+      "engine": "dts",
+      "scenario": "approval",
+      "created": 1796716774.4032133,
+      "proposal": "{\"run\": \"dts-approval-4789dd07\", \"offer\": {\"supplier\": \"A\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1110, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}, \"quantity\": 200, \"total_cents\": 224000, \"approval_required\": true, \"hash\": \"2f43abf2451d972d050a23683bb27b8648a66dcaf3c028f9a4a579d8910c05c2\"}",
+      "approval": "{\"hash\": \"2f43abf2451d972d050a23683bb27b8648a66dcaf3c028f9a4a579d8910c05c2\", \"approved\": true}"
+    },
+    "events": [
+      {
+        "at": 1796716774.4061685,
+        "step": "begin",
+        "detail": {
+          "run": "dts-approval-4789dd07",
+          "scenario": "approval",
+          "request": "Rescue 200 M8 steel bolts by 2026-12-11. Original cost USD 2000. Allow at most 8% extra, otherwise ask a human."
+        }
+      },
+      {
+        "at": 1796716775.8214417,
+        "step": "interpret",
+        "detail": {
+          "quantity": 200,
+          "spec": "M8 steel bolts",
+          "deadline": "2026-12-11",
+          "original_total_cents": 200000,
+          "max_increase_percent": 8
+        }
+      },
+      {
+        "at": 1796716775.8413424,
+        "step": "quote-attempt",
+        "detail": {
+          "supplier": "A",
+          "attempt": 1
+        }
+      },
+      {
+        "at": 1796716775.8436396,
+        "step": "quote",
+        "detail": {
+          "vendor": "A",
+          "item": "M8 steel bolts",
+          "available": 300,
+          "each_usd": 11.1,
+          "freight_usd": 20,
+          "arrives": "2026-12-11",
+          "revision": 1
+        }
+      },
+      {
+        "at": 1796716775.8502803,
+        "step": "quote-attempt",
+        "detail": {
+          "supplier": "B",
+          "attempt": 1
+        }
+      },
+      {
+        "at": 1796716775.8525705,
+        "step": "quote",
+        "detail": {
+          "supplier_code": "B",
+          "description": "M8 steel bolts",
+          "inventory": "300",
+          "price": {
+            "cents": 1140,
+            "freight_cents": 2000
+          },
+          "delivery_date": "2026-12-11",
+          "revision": 1
+        }
+      },
+      {
+        "at": 1796716778.4132426,
+        "step": "sandbox",
+        "detail": {
+          "sandbox_id": "c70cfd81-951d-4817-b35d-92c5ba68e9e2",
+          "code": "def normalize(rows):\n    out = []\n    for row in rows:\n        if 'vendor' in row:\n            out.append({\n                'supplier': row.get('vendor'),\n                'spec': row.get('item'),\n                'stock': int(row.get('available', 0)),\n                'unit_cents': int(round(float(row.get('each_usd', 0)) * 100)),\n                'shipping_cents': int(round(float(row.get('freight_usd', 0)) * 100)),\n                'delivery': row.get('arrives'),\n                'version': int(row.get('revision', 0)),\n            })\n        else:\n            price = row.get('price', {}) or {}\n            out.append({\n                'supplier': row.get('supplier_code'),\n                'spec': row.get('description'),\n                'stock': int(row.get('inventory', 0)),\n                'unit_cents': int(price.get('cents', 0)),\n                'shipping_cents': int(price.get('freight_cents', 0)),\n                'delivery': row.get('delivery_date'),\n                'version': int(row.get('revision', 0)),\n            })\n    return out",
+          "exit_code": 0,
+          "offers": [
+            {
+              "supplier": "A",
+              "spec": "M8 steel bolts",
+              "stock": 300,
+              "unit_cents": 1110,
+              "shipping_cents": 2000,
+              "delivery": "2026-12-11",
+              "version": 1
+            },
+            {
+              "supplier": "B",
+              "spec": "M8 steel bolts",
+              "stock": 300,
+              "unit_cents": 1140,
+              "shipping_cents": 2000,
+              "delivery": "2026-12-11",
+              "version": 1
+            }
+          ]
+        }
+      },
+      {
+        "at": 1796716778.656081,
+        "step": "cost",
+        "detail": {
+          "run": "dts-approval-4789dd07",
+          "offer": {
+            "supplier": "A",
+            "spec": "M8 steel bolts",
+            "stock": 300,
+            "unit_cents": 1110,
+            "shipping_cents": 2000,
+            "delivery": "2026-12-11",
+            "version": 1
+          },
+          "quantity": 200,
+          "total_cents": 224000,
+          "approval_required": true,
+          "hash": "2f43abf2451d972d050a23683bb27b8648a66dcaf3c028f9a4a579d8910c05c2"
+        }
+      },
+      {
+        "at": 1796716780.3206017,
+        "step": "explanation",
+        "detail": {
+          "explanation": "Approval is required for this purchase, so it cannot be auto-approved."
+        }
+      },
+      {
+        "at": 1796716794.8854432,
+        "step": "approval",
+        "detail": {
+          "hash": "2f43abf2451d972d050a23683bb27b8648a66dcaf3c028f9a4a579d8910c05c2",
+          "approved": true
+        }
+      },
+      {
+        "at": 1796716807.4691613,
+        "step": "commit",
+        "detail": {
+          "status": "reserved",
+          "operation": "dts-approval-4789dd07:reserve",
+          "supplier": "A",
+          "quantity": 200,
+          "total_cents": 224000,
+          "proposal_hash": "2f43abf2451d972d050a23683bb27b8648a66dcaf3c028f9a4a579d8910c05c2"
+        }
+      }
+    ],
+    "reservations": [
+      {
+        "status": "reserved",
+        "operation": "dts-approval-4789dd07:reserve",
+        "supplier": "A",
+        "quantity": 200,
+        "total_cents": 224000,
+        "proposal_hash": "2f43abf2451d972d050a23683bb27b8648a66dcaf3c028f9a4a579d8910c05c2"
+      }
+    ]
+  }
+}

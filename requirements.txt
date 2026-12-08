@@ -1,0 +1,5 @@
+azure-containerapps-sandbox==1.0.0b1
+azure-identity==1.27.1
+durabletask-azuremanaged==1.13.0
+durabletask==1.13.0
+openai==3.61.0

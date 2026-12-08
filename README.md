@@ -30,6 +30,9 @@ captured alongside target state. Real product screenshots are under `docs/media/
 diagrams remain explicitly illustrative. No classic Logic App is substituted.
 The portal's editor can remain in Draft mode while monitoring a published HTTP-triggered
 run; native run IDs link the screenshots to recorded service evidence.
+The page also includes a 15.1-second recorded browser walkthrough of the completed
+DTS recovery history: genuine low-resolution Chrome filmstrip frames with original
+timing, not a recording of the worker crash. The raw trace is not published.
 
 ## The six steps
 

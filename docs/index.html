@@ -411,6 +411,22 @@ winner = yield task.when_any([approval, expiry])</code></pre>
             <div class="summary-item"><span class="summary-label">Approval</span>Both pause on $2,240 and reserve once after approval. DTS also survives a real worker kill.</div>
             <div class="summary-item"><span class="summary-label">Changed stock</span>Approval cannot override unavailable stock. Both fail; zero reservations are written.</div>
           </div>
+          <div class="reveal"><button type="button" class="reveal-toggle" aria-expanded="false">Inspect Automation's completed runs</button>
+            <div class="reveal-body">
+              <figure class="figure">
+                <a class="zoom" href="media/automation-happy-output.png"><img src="media/automation-happy-output.png" width="2190" height="1228" loading="lazy" alt="Real Automation action details: 200 units, total 210000 cents, approval not required, and successful reservation action."></a>
+                <figcaption>Real Automation happy-run action details, cropped to the modal:
+                  the $2,100 proposal needs no approval. The approval branch is skipped and
+                  the reservation action succeeds.</figcaption>
+              </figure>
+              <figure class="figure">
+                <a class="zoom" href="media/automation-approval-completed.png"><img src="media/automation-approval-completed.png" width="2382" height="904" loading="lazy" alt="Real Automation monitoring marks the approval run Succeeded, with successful normalization and completed human wait."></a>
+                <figcaption>Completed approval run, with the same native ID as the pause below.
+                  This is a focused, partially clipped graph. The matching native/ERP JSON establishes
+                  the approved reservation, not the visible skipped automatic-purchase branch.</figcaption>
+              </figure>
+            </div>
+          </div>
           <div class="reveal"><button type="button" class="reveal-toggle" aria-expanded="false">Inspect Automation's real approval pause</button>
             <div class="reveal-body">
               <figure class="figure">
@@ -494,6 +510,21 @@ supplier B: unit_cents=1070, shipping_cents=2000, stock=300
             <figcaption>Real DTS dashboard: recovery run completed after the approval event.
               The worker outage is established by the before/during/after evidence, not inferred from these bars.</figcaption>
           </figure>
+          <div class="reveal">
+            <button type="button" class="reveal-toggle" aria-expanded="false">Watch the recorded dashboard walkthrough</button>
+            <div class="reveal-body">
+              <figure class="figure">
+                <video src="media/dts-browser-walkthrough.mp4" poster="media/dts-browser-walkthrough-poster.jpg"
+                  width="498" height="292" controls playsinline preload="metadata"
+                  style="max-width:100%;height:auto" aria-label="Recorded browsing of the completed DTS recovery run.">
+                  Recorded browsing of the completed DTS recovery run.
+                </video>
+                <figcaption>Recorded browsing of the completed DTS recovery run (15.1 seconds).
+                  Original low-resolution Chrome filmstrip, not a recording of the worker crash;
+                  use the screenshots for readable detail.</figcaption>
+              </figure>
+            </div>
+          </div>
           <p class="source">Observed: <code>evidence/recovery.json</code> and
             <code>dts-approval-4789dd07.json</code>. The slider replays recorded stages locally;
             it does not start a live run or animate a fabricated product UI.
@@ -606,7 +637,13 @@ python manage.py stop</code></pre>
                   Microsoft Learn search, 10 excerpts; supports dashboard access and role requirements.</li>
                 <li>Observed evidence: four DTS and four Automation runs, real Sandbox executions, approval-pause
                   and recovery snapshots in <code>evidence/</code>. Product screenshots were captured from the real
-                  DTS dashboard and Automation monitoring; the Automation identity header is cropped.</li>
+                  DTS dashboard and Automation monitoring; Automation identity headers are removed.
+                  The happy-run output is cropped to its action-details modal; the completed-approval
+                  view shows only a focused part of the graph.</li>
+                <li>Recorded DTS browser walkthrough: 450 original 498-by-292 Chrome Performance screenshot frames,
+                  encoded with their captured timing (under 1 ms timestamp quantization), without generated
+                  interpolation. All frames visually reviewed; raw trace and non-image metadata remain private.
+                  This supports dashboard navigation, not the earlier worker-crash sequence.</li>
                 <li>Azure Cost Management queries: two successful resource-group-scoped month-to-date queries,
                   no posted rows on 8 December 2026. This is delayed billing data, not a zero-cost result.</li>
               </ul>

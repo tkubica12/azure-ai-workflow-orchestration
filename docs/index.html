@@ -316,11 +316,9 @@ SOFTWARE.
               <p>You own the definition and connections. The service owns workflow execution.
                 Our independent definition fans out HTTP calls, joins their results and polls
                 a proposal-bound approval. It does not call the Python orchestrator.</p>
-              <p class="warning"><strong>Execution status:</strong> The definition is authored, but preview
-                publication has not yet been verified. The actual preview environment and app are provisioned;
-                portal access is verified and <code>order-rescue</code> exists as a draft.
-                This is not a claim of a successful Automation run.
-                No classic Logic App is substituted.</p>
+              <p class="note"><strong>Observed in Azure:</strong> <code>order-rescue</code> was published through
+                the actual Automation preview API. Happy, retry and approval runs succeeded; fresh stock revalidation
+                rejected the stale offer. No classic Logic App is substituted.</p>
               <pre><code>Interpret
  +-- Quote_A --+
  +-- Quote_B --+-- Normalize
@@ -384,6 +382,16 @@ winner = yield task.when_any([approval, expiry])</code></pre>
           <p class="source">Documented: <a href="https://learn.microsoft.com/azure/durable-task/common/programming-model-overview#activities">activity delivery semantics</a>;
             <a href="https://learn.microsoft.com/azure/container-apps/sandboxes-overview">ACA Sandboxes</a>.
             Native DTS On-demand Sandboxes is a separate private-preview integration and is not used here.</p>
+          <div class="reveal"><button type="button" class="reveal-toggle" aria-expanded="false">Inspect the recorded sandbox execution</button>
+            <div class="reveal-body">
+              <figure class="figure">
+                <a class="zoom" href="media/dts-sandbox-normalization.png"><img src="media/dts-sandbox-normalization.png" width="2382" height="1397" loading="lazy" alt="Real DTS dashboard completion payload with Sandbox ID, generated adapter code, exit code zero and normalized supplier offers."></a>
+                <figcaption>Real DTS dashboard, 8 December 2026: the normalize activity's recorded completion payload.
+                  The dashboard labels the expanded payload “Input”; the record contains the actual sandbox result,
+                  not a screenshot of the ACA portal.</figcaption>
+              </figure>
+            </div>
+          </div>
         </div>
       </article>
     </section>
@@ -393,15 +401,25 @@ winner = yield task.when_any([approval, expiry])</code></pre>
       <article class="card" id="card-runs" data-open>
         <h3 class="card-head"><button type="button" class="card-toggle" aria-expanded="true">
           <span class="card-num" aria-hidden="true"></span><span class="card-titles">
-            <span class="card-title">Four real DTS runs exercise the interesting boundaries.</span>
+            <span class="card-title">Both runtimes enforce the same purchase boundaries.</span>
             <span class="card-sub">Recorded outcomes, not a performance benchmark.</span>
           </span><span class="card-mark" aria-hidden="true"></span></button></h3>
         <div class="card-body">
           <div class="summary-grid">
-            <div class="summary-item"><span class="summary-label">Happy path</span>200 units reserve for $2,100, below the $2,160 limit.</div>
-            <div class="summary-item"><span class="summary-label">Transient retry</span>Supplier B fails once; attempt two succeeds. A is called once.</div>
-            <div class="summary-item"><span class="summary-label">Approval + crash</span>The $2,240 proposal resumes after a real worker kill. One reservation is written.</div>
-            <div class="summary-item"><span class="summary-label">Changed stock</span>Approval cannot override unavailable stock. The run fails; zero reservations are written.</div>
+            <div class="summary-item"><span class="summary-label">Happy path</span>Both reserve 200 units for $2,100, below the $2,160 limit.</div>
+            <div class="summary-item"><span class="summary-label">Transient retry</span>Both recover from B's first failure. Attempt two succeeds; A is called once.</div>
+            <div class="summary-item"><span class="summary-label">Approval</span>Both pause on $2,240 and reserve once after approval. DTS also survives a real worker kill.</div>
+            <div class="summary-item"><span class="summary-label">Changed stock</span>Approval cannot override unavailable stock. Both fail; zero reservations are written.</div>
+          </div>
+          <div class="reveal"><button type="button" class="reveal-toggle" aria-expanded="false">Inspect Automation's real approval pause</button>
+            <div class="reveal-body">
+              <figure class="figure">
+                <a class="zoom" href="media/automation-approval-waiting.png"><img src="media/automation-approval-waiting.png" width="2382" height="1333" loading="lazy" alt="Real Automation monitoring: native run Running, Wait for human Running, reservation pending."></a>
+                <figcaption>Real Automation preview: waiting before the synthetic CLI approval.
+                  The identity header is cropped. “Action details unavailable” is a preview monitoring limitation,
+                  not a failed workflow. The editor remains in Draft mode while displaying the HTTP-triggered run.</figcaption>
+              </figure>
+            </div>
           </div>
           <div class="reveal"><button type="button" class="reveal-toggle" aria-expanded="false">Show exact run IDs and sandbox result</button>
             <div class="reveal-body">
@@ -409,6 +427,12 @@ winner = yield task.when_any([approval, expiry])</code></pre>
 retry       dts-retry-bcb29bb4       COMPLETED  B attempts: 2
 recovery    dts-approval-4789dd07    COMPLETED  1 reservation
 stale stock dts-stale-851d4da1       FAILED     0 reservations
+
+Automation
+happy       automation-happy-8739f604  Succeeded
+retry       automation-retry-41c90e01  Succeeded
+approval    automation-approval-a96646ba  Succeeded after approval
+stale stock automation-stale-46d748f4  Failed, zero reservations
 
 Sandbox result (happy run):
 exit_code: 0
@@ -418,11 +442,15 @@ supplier B: unit_cents=1070, shipping_cents=2000, stock=300
               <p class="source">Source: the matching JSON files in the repository's <code>evidence/</code> directory,
                 including scheduler history and real sandbox IDs.
                 Single synthetic run per displayed scenario; latency and product superiority are not inferred.</p>
+              <figure class="figure">
+                <a class="zoom" href="media/dts-reservation-output.png"><img src="media/dts-reservation-output.png" width="2382" height="1397" loading="lazy" alt="Real DTS output: one reservation for 200 units at 224000 cents after approval."></a>
+                <figcaption>Real DTS recovery-run output: 200 units reserved for $2,240 after proposal-bound approval.</figcaption>
+              </figure>
             </div>
           </div>
-          <p class="warning"><strong>Evidence boundary:</strong> These are observed DTS results.
-            The diagram is an explanation, not a product screenshot. Automation outcomes
-            and product UI captures remain unverified.</p>
+          <p class="note"><strong>Evidence boundary:</strong> These are observed Azure runs against fictional suppliers.
+            JSON evidence includes native service status and synthetic ERP state. The diagrams explain mechanisms;
+            the captioned screenshots are genuine product captures.</p>
         </div>
       </article>
       <article class="card" id="card-recovery" data-open>
@@ -461,6 +489,11 @@ supplier B: unit_cents=1070, shipping_cents=2000, stock=300
           </div>
           <p>The verified kill-to-restart interval was 12.1 seconds. Approval arrived during the outage.
             The generated adapter ran once across the restart; the target still revalidated stock.</p>
+          <figure class="figure">
+            <a class="zoom" href="media/dts-recovery-timeline.png"><img src="media/dts-recovery-timeline.png" width="2382" height="1397" loading="lazy" alt="Real DTS recovery timeline with completed activities, durable timer, approval event and commit."></a>
+            <figcaption>Real DTS dashboard: recovery run completed after the approval event.
+              The worker outage is established by the before/during/after evidence, not inferred from these bars.</figcaption>
+          </figure>
           <p class="source">Observed: <code>evidence/recovery.json</code> and
             <code>dts-approval-4789dd07.json</code>. The slider replays recorded stages locally;
             it does not start a live run or animate a fabricated product UI.
@@ -480,6 +513,8 @@ supplier B: unit_cents=1070, shipping_cents=2000, stock=300
         <div class="card-body">
           <pre><code>python manage.py start
 python manage.py run happy
+python manage.py deploy-automation
+python manage.py run happy --engine automation
 python exercise.py
 python manage.py stop</code></pre>
           <p>The API and worker run in an ACA Sandbox during a short operator session.
@@ -490,6 +525,10 @@ python manage.py stop</code></pre>
             <div class="summary-item"><span class="summary-label">Retention</span>DTS Consumption retains history for at most 30 days. Repository evidence outlives the dashboard.</div>
             <div class="summary-item"><span class="summary-label">Budget</span>The authorized $300 is a limit, not a hard Azure spending cap. Resource inventory is in the README.</div>
           </div>
+          <p class="note"><strong>Retained by request:</strong> the Automation environment stays available for inspection.
+            Environment management is about $1.31/day ($39.31 per 30 days), before executions, AI and storage.
+            Stopping the demo host does not stop that charge. Restart with <code>start</code>, then
+            <code>deploy-automation</code> to refresh the private tools address and key.</p>
           <p class="source"><a href="https://learn.microsoft.com/azure/durable-task/scheduler/durable-task-scheduler-billing">DTS billing and retention</a>;
             <a href="https://learn.microsoft.com/azure/container-apps/sandboxes-overview">Sandbox lifecycle</a>.
             Stopped CPU/RAM has no compute fee; disks and snapshots can still incur charges.</p>
@@ -552,12 +591,23 @@ python manage.py stop</code></pre>
                 <li><a href="https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json">Declared WDL schema</a>:
                   one successful retrieval; local Draft 4 validation passes with schema-cased retry policies.
                   The native editor uses a Stateful wrapper; this check does not establish preview runtime compatibility.</li>
+                <li>Follow-up deployment-route research: two Microsoft Learn searches, 10 excerpts each,
+                  and one successful refetch of the Automation workflows page. Classic CLI results were not used.
+                  Public documentation described portal editing, not a workflow ARM deployment route.</li>
+                <li><a href="https://auto.azure.com/assets/index-PW_0x_Yo.js">Public portal client</a>:
+                  one successful download; static inspection identified the real API audience, draft files,
+                  publish, validation and monitoring requests. Normal Azure CLI authentication and live requests
+                  verified them. No browser tokens were read.</li>
+                <li>Parameter investigation: one Microsoft Learn search, 10 excerpts;
+                  <a href="https://learn.microsoft.com/azure/logic-apps/create-parameters-workflows">Standard parameter guidance</a>
+                  supplies context, not proof about Automation. Actual preview errors rejected SecureString and
+                  the attempted appsetting reference; a private, short-lived String parameter then executed successfully.</li>
                 <li><a href="https://learn.microsoft.com/azure/durable-task/scheduler/durable-task-scheduler-dashboard">DTS dashboard</a>:
                   Microsoft Learn search, 10 excerpts; supports dashboard access and role requirements.</li>
-                <li>Observed evidence: four displayed DTS runs, their Sandbox executions and recovery snapshots
-                  in <code>evidence/</code>. Automation environment/app ARM provisioning succeeded.
-                  Product portal access and draft workflow creation are observed; publication, execution and product captures are pending.</li>
-                <li>Azure Cost Management query: one successful resource-group-scoped month-to-date query,
+                <li>Observed evidence: four DTS and four Automation runs, real Sandbox executions, approval-pause
+                  and recovery snapshots in <code>evidence/</code>. Product screenshots were captured from the real
+                  DTS dashboard and Automation monitoring; the Automation identity header is cropped.</li>
+                <li>Azure Cost Management queries: two successful resource-group-scoped month-to-date queries,
                   no posted rows on 8 December 2026. This is delayed billing data, not a zero-cost result.</li>
               </ul>
             </div>

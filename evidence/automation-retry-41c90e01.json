@@ -1,0 +1,290 @@
+{
+  "run": {
+    "id": "automation-retry-41c90e01",
+    "engine": "automation",
+    "scenario": "retry",
+    "created": 1796721426.6175406,
+    "proposal": "{\"run\": \"automation-retry-41c90e01\", \"offer\": {\"supplier\": \"A\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1040, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}, \"quantity\": 200, \"total_cents\": 210000, \"approval_required\": false, \"hash\": \"4af0057da302e1f8b5af3f87a30b97f3cd8b50c19023e3b7ddc21e61e5b48b2e\"}",
+    "approval": null
+  },
+  "events": [
+    {
+      "at": 1796721426.6229765,
+      "step": "begin",
+      "detail": {
+        "run": "automation-retry-41c90e01",
+        "scenario": "retry",
+        "request": "Rescue 200 M8 steel bolts by 2026-12-11. Original cost USD 2000. Allow at most 8% extra, otherwise ask a human."
+      }
+    },
+    {
+      "at": 1796721429.0332367,
+      "step": "interpret",
+      "detail": {
+        "quantity": 200,
+        "spec": "M8 steel bolts",
+        "deadline": "2026-12-11",
+        "original_total_cents": 200000,
+        "max_increase_percent": 8
+      }
+    },
+    {
+      "at": 1796721429.2900858,
+      "step": "quote-attempt",
+      "detail": {
+        "supplier": "A",
+        "attempt": 1
+      }
+    },
+    {
+      "at": 1796721429.2925575,
+      "step": "quote",
+      "detail": {
+        "vendor": "A",
+        "item": "M8 steel bolts",
+        "available": 300,
+        "each_usd": 10.4,
+        "freight_usd": 20,
+        "arrives": "2026-12-11",
+        "revision": 1
+      }
+    },
+    {
+      "at": 1796721429.3095338,
+      "step": "quote-attempt",
+      "detail": {
+        "supplier": "B",
+        "attempt": 1
+      }
+    },
+    {
+      "at": 1796721435.0710063,
+      "step": "quote-attempt",
+      "detail": {
+        "supplier": "B",
+        "attempt": 2
+      }
+    },
+    {
+      "at": 1796721435.0731826,
+      "step": "quote",
+      "detail": {
+        "supplier_code": "B",
+        "description": "M8 steel bolts",
+        "inventory": "300",
+        "price": {
+          "cents": 1070,
+          "freight_cents": 2000
+        },
+        "delivery_date": "2026-12-11",
+        "revision": 1
+      }
+    },
+    {
+      "at": 1796721443.8767905,
+      "step": "sandbox",
+      "detail": {
+        "sandbox_id": "6bea1f0a-81bb-4ef1-b711-d093827aeb27",
+        "code": "def normalize(rows):\n    out = []\n    for row in rows:\n        if 'vendor' in row:\n            supplier = row['vendor']\n            spec = row['item']\n            stock = int(row['available'])\n            unit_cents = int(round(row['each_usd'] * 100))\n            shipping_cents = int(round(row['freight_usd'] * 100))\n            delivery = row['arrives']\n            version = int(row['revision'])\n        else:\n            supplier = row['supplier_code']\n            spec = row['description']\n            stock = int(row['inventory'])\n            unit_cents = int(row['price']['cents'])\n            shipping_cents = int(row['price']['freight_cents'])\n            delivery = row['delivery_date']\n            version = int(row['revision'])\n        out.append({\n            'supplier': supplier,\n            'spec': spec,\n            'stock': stock,\n            'unit_cents': unit_cents,\n            'shipping_cents': shipping_cents,\n            'delivery': delivery,\n            'version': version,\n        })\n    return out",
+        "exit_code": 0,
+        "offers": [
+          {
+            "supplier": "A",
+            "spec": "M8 steel bolts",
+            "stock": 300,
+            "unit_cents": 1040,
+            "shipping_cents": 2000,
+            "delivery": "2026-12-11",
+            "version": 1
+          },
+          {
+            "supplier": "B",
+            "spec": "M8 steel bolts",
+            "stock": 300,
+            "unit_cents": 1070,
+            "shipping_cents": 2000,
+            "delivery": "2026-12-11",
+            "version": 1
+          }
+        ]
+      }
+    },
+    {
+      "at": 1796721444.3122103,
+      "step": "cost",
+      "detail": {
+        "run": "automation-retry-41c90e01",
+        "offer": {
+          "supplier": "A",
+          "spec": "M8 steel bolts",
+          "stock": 300,
+          "unit_cents": 1040,
+          "shipping_cents": 2000,
+          "delivery": "2026-12-11",
+          "version": 1
+        },
+        "quantity": 200,
+        "total_cents": 210000,
+        "approval_required": false,
+        "hash": "4af0057da302e1f8b5af3f87a30b97f3cd8b50c19023e3b7ddc21e61e5b48b2e"
+      }
+    },
+    {
+      "at": 1796721445.3525078,
+      "step": "explanation",
+      "detail": {
+        "explanation": "Approved because the deterministic flag says no approval is required for this purchase."
+      }
+    },
+    {
+      "at": 1796721446.9746954,
+      "step": "commit",
+      "detail": {
+        "status": "reserved",
+        "operation": "automation-retry-41c90e01:reserve",
+        "supplier": "A",
+        "quantity": 200,
+        "total_cents": 210000,
+        "proposal_hash": "4af0057da302e1f8b5af3f87a30b97f3cd8b50c19023e3b7ddc21e61e5b48b2e"
+      }
+    }
+  ],
+  "reservations": [
+    {
+      "status": "reserved",
+      "operation": "automation-retry-41c90e01:reserve",
+      "supplier": "A",
+      "quantity": 200,
+      "total_cents": 210000,
+      "proposal_hash": "4af0057da302e1f8b5af3f87a30b97f3cd8b50c19023e3b7ddc21e61e5b48b2e"
+    }
+  ],
+  "automation": {
+    "run_id": "08584048854604235540854345955CU00",
+    "status": "Succeeded",
+    "start_time": "2026-12-08T09:17:05.1679588Z",
+    "end_time": "2026-12-08T09:17:27.2082284Z",
+    "actions": {
+      "Accepted": {
+        "startTime": "2026-12-08T09:17:06.8993244Z",
+        "endTime": "2026-12-08T09:17:07.0366138Z",
+        "status": "Succeeded",
+        "code": "Accepted"
+      },
+      "Approval_required": {
+        "startTime": "2026-12-08T09:17:25.5734732Z",
+        "endTime": "2026-12-08T09:17:27.1021089Z",
+        "status": "Succeeded",
+        "code": "NotSpecified"
+      },
+      "Begin": {
+        "startTime": "2026-12-08T09:17:06.1686621Z",
+        "endTime": "2026-12-08T09:17:06.7642684Z",
+        "status": "Succeeded",
+        "code": "OK"
+      },
+      "Check_approval": {
+        "startTime": "2026-12-08T09:17:26.181536Z",
+        "endTime": "2026-12-08T09:17:26.2200998Z",
+        "status": "Skipped",
+        "code": "ActionSkipped",
+        "error": {
+          "code": "ActionConditionFailed",
+          "message": "The execution of template action 'Check_approval' is skipped: the 'runAfter' condition for action 'Pause' is not satisfied. Expected status values 'Succeeded' and actual value 'Skipped'."
+        }
+      },
+      "Deterministic_cost": {
+        "startTime": "2026-12-08T09:17:24.2235121Z",
+        "endTime": "2026-12-08T09:17:24.3171342Z",
+        "status": "Succeeded",
+        "code": "OK"
+      },
+      "Explain": {
+        "startTime": "2026-12-08T09:17:24.4135877Z",
+        "endTime": "2026-12-08T09:17:25.4652622Z",
+        "status": "Succeeded",
+        "code": "OK"
+      },
+      "Human_approved": {
+        "startTime": "2026-12-08T09:17:26.7666817Z",
+        "endTime": "2026-12-08T09:17:26.7856475Z",
+        "status": "Skipped",
+        "code": "ActionSkipped",
+        "error": {
+          "code": "ActionConditionFailed",
+          "message": "The execution of template action 'Human_approved' is skipped: the 'runAfter' condition for action 'Wait_for_human' is not satisfied. Expected status values 'Succeeded' and actual value 'Skipped'."
+        }
+      },
+      "Interpret": {
+        "startTime": "2026-12-08T09:17:07.1518186Z",
+        "endTime": "2026-12-08T09:17:09.0406289Z",
+        "status": "Succeeded",
+        "code": "OK"
+      },
+      "Normalize_in_ACA_Sandbox": {
+        "startTime": "2026-12-08T09:17:15.25519Z",
+        "endTime": "2026-12-08T09:17:24.1336329Z",
+        "status": "Succeeded",
+        "code": "OK"
+      },
+      "Pause": {
+        "startTime": "2026-12-08T09:17:26.0328731Z",
+        "endTime": "2026-12-08T09:17:26.093526Z",
+        "status": "Skipped",
+        "code": "ActionSkipped",
+        "error": {
+          "code": "ActionDependencyFailed",
+          "message": "The execution of template action 'Pause' is skipped: dependant action 'Wait_for_human' completed with status 'Skipped' and code 'ActionSkipped'."
+        }
+      },
+      "Quote_A": {
+        "startTime": "2026-12-08T09:17:09.1666846Z",
+        "endTime": "2026-12-08T09:17:09.3110542Z",
+        "status": "Succeeded",
+        "code": "OK"
+      },
+      "Quote_B": {
+        "startTime": "2026-12-08T09:17:09.1687958Z",
+        "endTime": "2026-12-08T09:17:15.0770047Z",
+        "status": "Succeeded",
+        "code": "OK"
+      },
+      "Rejected": {
+        "startTime": "2026-12-08T09:17:26.6534108Z",
+        "endTime": "2026-12-08T09:17:26.679703Z",
+        "status": "Skipped",
+        "code": "ActionSkipped",
+        "error": {
+          "code": "ActionDependencyFailed",
+          "message": "The execution of template action 'Rejected' is skipped: dependant action 'Human_approved' completed with status 'Skipped' and code 'ActionSkipped'."
+        }
+      },
+      "Revalidate_and_reserve": {
+        "startTime": "2026-12-08T09:17:26.884753Z",
+        "endTime": "2026-12-08T09:17:26.9831806Z",
+        "status": "Succeeded",
+        "code": "OK"
+      },
+      "Revalidate_and_reserve_approved": {
+        "startTime": "2026-12-08T09:17:26.5171303Z",
+        "endTime": "2026-12-08T09:17:26.5412443Z",
+        "status": "Skipped",
+        "code": "ActionSkipped",
+        "error": {
+          "code": "ActionDependencyFailed",
+          "message": "The execution of template action 'Revalidate_and_reserve_approved' is skipped: dependant action 'Human_approved' completed with status 'Skipped' and code 'ActionSkipped'."
+        }
+      },
+      "Wait_for_human": {
+        "startTime": "2026-12-08T09:17:26.2982786Z",
+        "endTime": "2026-12-08T09:17:26.3177862Z",
+        "status": "Skipped",
+        "code": "ActionSkipped",
+        "error": {
+          "code": "ActionBranchingConditionNotSatisfied",
+          "message": "The execution of template action 'Wait_for_human' skipped: the branching condition for this action is not satisfied."
+        }
+      }
+    }
+  }
+}

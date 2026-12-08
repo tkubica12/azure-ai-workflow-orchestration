@@ -5,9 +5,11 @@ import json
 import os
 import secrets
 import subprocess
+import sys
 import time
 import uuid
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from azure.containerapps.sandbox import SandboxState
@@ -16,6 +18,8 @@ from demo import (RESOURCE_GROUP, SUBSCRIPTION, REGION, SCENARIOS, credential,
 
 LOCAL = Path(".local")
 SESSION = LOCAL / "session.json"
+AUTOMATION = f"https://auto.{REGION}.logic.azure.com/automationProjects/rescue-learning/applications/rescue-app"
+AUTOMATION_VERSION = "2026-04-01-preview"
 
 
 def load():
@@ -34,6 +38,58 @@ def call(operation, data):
 
 def box():
     return sandbox_group().get_sandbox_client(load()["sandbox_id"])
+
+
+def automation_request(path, method="GET", body=None):
+    token = credential().get_token("api://de712aed-bfe7-4949-9833-aacfebd5fd5b/.default").token
+    separator = "&" if "?" in path else "?"
+    request = Request(f"{AUTOMATION}/{path}{separator}api-version={AUTOMATION_VERSION}",
+                      data=json.dumps(body).encode() if body is not None else None,
+                      method=method, headers={"Authorization": "Bearer " + token,
+                                              "Content-Type": "application/json",
+                                              **({"If-Match": "*"} if method == "PUT" else {})})
+    try:
+        with urlopen(request, timeout=300) as response:
+            data = response.read()
+            return json.loads(data) if data else None
+    except HTTPError as error:
+        LOCAL.mkdir(exist_ok=True)
+        destination = LOCAL / "automation-error.json"
+        destination.write_bytes(error.read())
+        raise RuntimeError(f"Automation {method} {path}: HTTP {error.code}; details in {destination}") from error
+
+
+def deploy_automation():
+    session = load()
+    with urlopen(session["url"] + "/health", timeout=10):
+        pass
+    workflow = json.loads(Path("automation.workflow.json").read_text())
+    parameters = {"toolsUrl": {"type": "String", "value": session["url"]},
+                  "demoKey": {"type": "String", "value": session["key"]}}
+    automation_request("vfs/order-rescue/workflow-draft.json", "PUT", workflow)
+    automation_request("vfs/parameters-draft.json", "PUT", parameters)
+    files = {"order-rescue/workflow.json": workflow, "parameters.json": parameters}
+    try:
+        automation_request("deployWorkflowArtifacts", "POST", {"files": files})
+    except RuntimeError as error:
+        if not isinstance(error.__cause__, HTTPError) or error.__cause__.code != 502:
+            raise
+        actual = automation_request("workflows/order-rescue?$expand=parameters.json")["properties"]["files"]
+        expected = {"workflow.json": workflow, "parameters.json": parameters}
+        if any(actual.get(name) != content for name, content in expected.items()):
+            raise
+        print("Automation returned HTTP 502; exact deployed artifacts confirmed by read-back. Validating runtime.",
+              file=sys.stderr)
+    automation_request("workflows/order-rescue/validate", "POST",
+                       {"properties": {"definition": workflow["definition"], "kind": workflow["kind"]}})
+    published = automation_request("workflows/order-rescue")
+    if published["properties"]["files"]["workflow.json"] != workflow:
+        raise RuntimeError("Published Automation definition does not match the source.")
+    callback = automation_request("workflows/order-rescue/triggers/Order_rescue_requested/listCallbackUrl",
+                                  "POST", {})
+    (LOCAL / "automation-trigger.txt").write_text(callback["value"])
+    print(json.dumps({"workflow": "order-rescue", "health": published["properties"]["health"],
+                      "trigger": "saved privately in .local/automation-trigger.txt"}))
 
 
 def start():
@@ -108,11 +164,24 @@ def run(scenario, engine):
         from dts import client
         client().schedule_new_orchestration("rescue", input=data, instance_id=run_id)
     else:
-        request = Request(os.environ["AUTOMATION_TRIGGER_URL"],
+        trigger = os.environ.get("AUTOMATION_TRIGGER_URL") or (LOCAL / "automation-trigger.txt").read_text().strip()
+        request = Request(trigger,
                           data=json.dumps(data).encode(),
                           headers={"Content-Type": "application/json"})
-        with urlopen(request, timeout=300) as response:
-            print(response.read().decode())
+        try:
+            response = urlopen(request, timeout=300)
+        except HTTPError as error:
+            response = error
+        with response:
+            provider_run = response.headers.get("x-ms-workflow-run-id")
+            if not provider_run:
+                raise RuntimeError(f"Automation returned HTTP {response.status} without a run ID. Inspect the portal; do not retry.")
+            session = load()
+            session.setdefault("automation_runs", {})[run_id] = provider_run
+            SESSION.write_text(json.dumps(session, indent=2))
+            print("Automation workflow run:", provider_run)
+            if response.status >= 400:
+                raise RuntimeError(f"Automation trigger returned HTTP {response.status} for {run_id}; inspect run {provider_run}.")
     print(run_id)
 
 
@@ -137,6 +206,15 @@ def capture(run):
                          "custom_status": state.serialized_custom_status}
         result["history"] = [{"type": type(event).__name__, **event.to_dict()}
                              for event in client().get_orchestration_history(run)]
+    else:
+        provider_run = load()["automation_runs"][run]
+        state = automation_request(f"workflows/order-rescue/runs/{provider_run}?$expand=properties/actions,workflow/properties")
+        properties = state["properties"]
+        result["automation"] = {"run_id": provider_run, "status": properties["status"],
+                                 "start_time": properties.get("startTime"), "end_time": properties.get("endTime"),
+                                 "actions": {name: {key: value for key, value in action.items()
+                                                    if key in ("status", "code", "startTime", "endTime", "error")}
+                                             for name, action in properties.get("actions", {}).items()}}
     destination = Path("evidence") / (run + ".json")
     destination.parent.mkdir(exist_ok=True)
     destination.write_text(json.dumps(result, indent=2, default=str) + "\n")
@@ -168,7 +246,7 @@ def provision():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("provision", "start", "stop"):
+    for name in ("provision", "start", "stop", "deploy-automation"):
         commands.add_parser(name)
     p = commands.add_parser("run")
     p.add_argument("scenario", choices=SCENARIOS)
@@ -182,6 +260,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.command == "provision":
         provision()
+    elif args.command == "deploy-automation":
+        deploy_automation()
     elif args.command == "start":
         start()
     elif args.command == "stop":

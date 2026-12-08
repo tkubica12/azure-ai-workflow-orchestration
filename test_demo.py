@@ -1,9 +1,14 @@
+import json
 import os
 import tempfile
 import unittest
+from io import BytesIO
+from pathlib import Path
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 import demo
+import manage
 
 
 class PurchaseContractTests(unittest.TestCase):
@@ -72,6 +77,71 @@ class PurchaseContractTests(unittest.TestCase):
         self.proposal()
         with self.assertRaisesRegex(demo.DemoError, "different input"):
             demo.begin({"run": "test", "engine": "automation", "scenario": "happy"})
+
+
+class OperatorEvidenceTests(unittest.TestCase):
+    def test_publish_502_requires_exact_artifact_readback_without_retry(self):
+        workflow = {"definition": {}, "kind": "Stateful"}
+        parameters = {"toolsUrl": {"type": "String", "value": "https://example.invalid"},
+                      "demoKey": {"type": "String", "value": "test-key"}}
+        for matches in (True, False):
+            with self.subTest(matches=matches), tempfile.TemporaryDirectory() as directory:
+                error = RuntimeError("publish HTTP 502")
+                error.__cause__ = HTTPError("https://example.invalid", 502, "Bad Gateway", {}, None)
+                actual = {"workflow.json": workflow, "parameters.json": parameters if matches else {}}
+                responses = [None, None, error, {"properties": {"files": actual}}, None,
+                             {"properties": {"files": {"workflow.json": workflow}, "health": "Healthy"}},
+                             {"value": "https://example.invalid/trigger"}]
+                with patch("manage.load", return_value={"url": "https://example.invalid", "key": "test-key"}), \
+                     patch("manage.urlopen"), patch("manage.Path") as source, \
+                     patch("manage.LOCAL", Path(directory)), \
+                     patch("manage.automation_request", side_effect=responses) as request, \
+                     patch("builtins.print"):
+                    source.return_value.read_text.return_value = json.dumps(workflow)
+                    if matches:
+                        manage.deploy_automation()
+                        self.assertEqual((Path(directory) / "automation-trigger.txt").read_text(),
+                                         "https://example.invalid/trigger")
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, "publish HTTP 502"):
+                            manage.deploy_automation()
+                        self.assertFalse((Path(directory) / "automation-trigger.txt").exists())
+                    self.assertEqual(sum(call.args[0] == "deployWorkflowArtifacts"
+                                         for call in request.call_args_list), 1)
+
+    def test_capture_keeps_native_failure_but_excludes_signed_payload_links(self):
+        state = {"run": {"engine": "automation"}, "events": [], "reservations": []}
+        native = {"properties": {"status": "Failed", "actions": {
+            "Begin": {"status": "Failed", "code": "BadRequest",
+                      "inputsLink": {"uri": "https://example.invalid/?sig=private"},
+                      "outputsLink": {"uri": "https://example.invalid/?sig=private"}}}}}
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("manage.call", return_value=state), \
+                 patch("manage.load", return_value={"automation_runs": {"test": "native-id"}}), \
+                 patch("manage.automation_request", return_value=native), \
+                 patch("manage.Path", side_effect=lambda name: Path(directory) / name), \
+                 patch("builtins.print"):
+                manage.capture("test")
+            text = (Path(directory) / "evidence" / "test.json").read_text()
+            evidence = json.loads(text)
+            self.assertEqual(evidence["automation"]["status"], "Failed")
+            self.assertEqual(evidence["automation"]["actions"]["Begin"]["code"], "BadRequest")
+            self.assertNotIn("sig=private", text)
+
+    def test_failed_trigger_preserves_native_identity_without_retrying(self):
+        error = HTTPError("https://example.invalid", 502, "Bad Gateway",
+                          {"x-ms-workflow-run-id": "failed-native-id"}, BytesIO(b"failure"))
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "session.json"
+            with patch.dict(os.environ, {"AUTOMATION_TRIGGER_URL": "https://example.invalid"}), \
+                 patch("manage.urlopen", side_effect=error) as request, \
+                 patch("manage.load", return_value={}), \
+                 patch("manage.SESSION", destination), patch("builtins.print"):
+                with self.assertRaisesRegex(RuntimeError, "HTTP 502"):
+                    manage.run("happy", "automation")
+            request.assert_called_once()
+            runs = json.loads(destination.read_text())["automation_runs"]
+            self.assertEqual(list(runs.values()), ["failed-native-id"])
 
 
 if __name__ == "__main__":

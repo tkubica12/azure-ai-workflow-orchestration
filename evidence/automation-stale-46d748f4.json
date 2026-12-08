@@ -1,0 +1,261 @@
+{
+  "run": {
+    "id": "automation-stale-46d748f4",
+    "engine": "automation",
+    "scenario": "stale",
+    "created": 1796721531.215394,
+    "proposal": "{\"run\": \"automation-stale-46d748f4\", \"offer\": {\"supplier\": \"A\", \"spec\": \"M8 steel bolts\", \"stock\": 300, \"unit_cents\": 1110, \"shipping_cents\": 2000, \"delivery\": \"2026-12-11\", \"version\": 1}, \"quantity\": 200, \"total_cents\": 224000, \"approval_required\": true, \"hash\": \"02d234e05d4d600b8b32bbd7a686e04fcb4358ac2f919ca34bd89ea2820875bd\"}",
+    "approval": "{\"hash\": \"02d234e05d4d600b8b32bbd7a686e04fcb4358ac2f919ca34bd89ea2820875bd\", \"approved\": true}"
+  },
+  "events": [
+    {
+      "at": 1796721531.2196732,
+      "step": "begin",
+      "detail": {
+        "run": "automation-stale-46d748f4",
+        "scenario": "stale",
+        "request": "Rescue 200 M8 steel bolts by 2026-12-11. Original cost USD 2000. Allow at most 8% extra, otherwise ask a human."
+      }
+    },
+    {
+      "at": 1796721533.9782603,
+      "step": "interpret",
+      "detail": {
+        "quantity": 200,
+        "spec": "M8 steel bolts",
+        "deadline": "2026-12-11",
+        "original_total_cents": 200000,
+        "max_increase_percent": 8
+      }
+    },
+    {
+      "at": 1796721534.3128436,
+      "step": "quote-attempt",
+      "detail": {
+        "supplier": "B",
+        "attempt": 1
+      }
+    },
+    {
+      "at": 1796721534.3154054,
+      "step": "quote",
+      "detail": {
+        "supplier_code": "B",
+        "description": "M8 steel bolts",
+        "inventory": "300",
+        "price": {
+          "cents": 1140,
+          "freight_cents": 2000
+        },
+        "delivery_date": "2026-12-11",
+        "revision": 1
+      }
+    },
+    {
+      "at": 1796721534.338287,
+      "step": "quote-attempt",
+      "detail": {
+        "supplier": "A",
+        "attempt": 1
+      }
+    },
+    {
+      "at": 1796721534.3411007,
+      "step": "quote",
+      "detail": {
+        "vendor": "A",
+        "item": "M8 steel bolts",
+        "available": 300,
+        "each_usd": 11.1,
+        "freight_usd": 20,
+        "arrives": "2026-12-11",
+        "revision": 1
+      }
+    },
+    {
+      "at": 1796721541.6980124,
+      "step": "sandbox",
+      "detail": {
+        "sandbox_id": "1e7859b1-6a63-4863-953c-2984bef2c1d0",
+        "code": "def normalize(rows):\n    out = []\n    for row in rows:\n        if \"vendor\" in row:\n            out.append({\n                \"supplier\": row[\"vendor\"],\n                \"spec\": row[\"item\"],\n                \"stock\": int(row[\"available\"]),\n                \"unit_cents\": int(round(row[\"each_usd\"] * 100)),\n                \"shipping_cents\": int(round(row[\"freight_usd\"] * 100)),\n                \"delivery\": row[\"arrives\"],\n                \"version\": int(row[\"revision\"]),\n            })\n        else:\n            price = row[\"price\"]\n            out.append({\n                \"supplier\": row[\"supplier_code\"],\n                \"spec\": row[\"description\"],\n                \"stock\": int(row[\"inventory\"]),\n                \"unit_cents\": int(price[\"cents\"]),\n                \"shipping_cents\": int(price[\"freight_cents\"]),\n                \"delivery\": row[\"delivery_date\"],\n                \"version\": int(row[\"revision\"]),\n            })\n    return out",
+        "exit_code": 0,
+        "offers": [
+          {
+            "supplier": "A",
+            "spec": "M8 steel bolts",
+            "stock": 300,
+            "unit_cents": 1110,
+            "shipping_cents": 2000,
+            "delivery": "2026-12-11",
+            "version": 1
+          },
+          {
+            "supplier": "B",
+            "spec": "M8 steel bolts",
+            "stock": 300,
+            "unit_cents": 1140,
+            "shipping_cents": 2000,
+            "delivery": "2026-12-11",
+            "version": 1
+          }
+        ]
+      }
+    },
+    {
+      "at": 1796721542.1463935,
+      "step": "cost",
+      "detail": {
+        "run": "automation-stale-46d748f4",
+        "offer": {
+          "supplier": "A",
+          "spec": "M8 steel bolts",
+          "stock": 300,
+          "unit_cents": 1110,
+          "shipping_cents": 2000,
+          "delivery": "2026-12-11",
+          "version": 1
+        },
+        "quantity": 200,
+        "total_cents": 224000,
+        "approval_required": true,
+        "hash": "02d234e05d4d600b8b32bbd7a686e04fcb4358ac2f919ca34bd89ea2820875bd"
+      }
+    },
+    {
+      "at": 1796721543.1237884,
+      "step": "explanation",
+      "detail": {
+        "explanation": "This purchase requires approval before proceeding."
+      }
+    },
+    {
+      "at": 1796721544.3031173,
+      "step": "approval",
+      "detail": {
+        "hash": "02d234e05d4d600b8b32bbd7a686e04fcb4358ac2f919ca34bd89ea2820875bd",
+        "approved": true
+      }
+    }
+  ],
+  "reservations": [],
+  "automation": {
+    "run_id": "08584048853547243778720077046CU00",
+    "status": "Failed",
+    "start_time": "2026-12-08T09:18:50.7784905Z",
+    "end_time": "2026-12-08T09:19:13.6245559Z",
+    "actions": {
+      "Accepted": {
+        "startTime": "2026-12-08T09:18:51.3242621Z",
+        "endTime": "2026-12-08T09:18:51.40394Z",
+        "status": "Succeeded",
+        "code": "Accepted"
+      },
+      "Approval_required": {
+        "startTime": "2026-12-08T09:19:03.2941645Z",
+        "endTime": "2026-12-08T09:19:13.4794544Z",
+        "status": "Failed",
+        "code": "ActionFailed",
+        "error": {
+          "code": "ActionFailed",
+          "message": "An action failed. No dependent actions succeeded."
+        }
+      },
+      "Begin": {
+        "startTime": "2026-12-08T09:18:51.1219683Z",
+        "endTime": "2026-12-08T09:18:51.2311864Z",
+        "status": "Succeeded",
+        "code": "OK"
+      },
+      "Check_approval": {
+        "startTime": "2026-12-08T09:19:10.2945623Z",
+        "endTime": "2026-12-08T09:19:11.7678748Z",
+        "status": "Succeeded",
+        "code": "OK"
+      },
+      "Deterministic_cost": {
+        "startTime": "2026-12-08T09:19:02.0404724Z",
+        "endTime": "2026-12-08T09:19:02.1466401Z",
+        "status": "Succeeded",
+        "code": "OK"
+      },
+      "Explain": {
+        "startTime": "2026-12-08T09:19:02.2536911Z",
+        "endTime": "2026-12-08T09:19:03.1345329Z",
+        "status": "Succeeded",
+        "code": "OK"
+      },
+      "Human_approved": {
+        "startTime": "2026-12-08T09:19:12.2915659Z",
+        "endTime": "2026-12-08T09:19:13.1330531Z",
+        "status": "Failed",
+        "code": "ActionFailed",
+        "error": {
+          "code": "ActionFailed",
+          "message": "An action failed. No dependent actions succeeded."
+        }
+      },
+      "Interpret": {
+        "startTime": "2026-12-08T09:18:51.5255582Z",
+        "endTime": "2026-12-08T09:18:53.9951212Z",
+        "status": "Succeeded",
+        "code": "OK"
+      },
+      "Normalize_in_ACA_Sandbox": {
+        "startTime": "2026-12-08T09:18:54.5218171Z",
+        "endTime": "2026-12-08T09:19:01.9144698Z",
+        "status": "Succeeded",
+        "code": "OK"
+      },
+      "Pause": {
+        "startTime": "2026-12-08T09:19:04.327581Z",
+        "endTime": "2026-12-08T09:19:11.5106856Z",
+        "status": "Succeeded",
+        "code": "OK"
+      },
+      "Quote_A": {
+        "startTime": "2026-12-08T09:18:54.1382522Z",
+        "endTime": "2026-12-08T09:18:54.3486447Z",
+        "status": "Succeeded",
+        "code": "OK"
+      },
+      "Quote_B": {
+        "startTime": "2026-12-08T09:18:54.1396061Z",
+        "endTime": "2026-12-08T09:18:54.3221804Z",
+        "status": "Succeeded",
+        "code": "OK"
+      },
+      "Rejected": {
+        "startTime": "2026-12-08T09:19:12.8655494Z",
+        "endTime": "2026-12-08T09:19:12.9652717Z",
+        "status": "Skipped",
+        "code": "ActionSkipped",
+        "error": {
+          "code": "ActionBranchingConditionNotSatisfied",
+          "message": "The execution of template action 'Rejected' skipped: the branching condition for this action is not satisfied."
+        }
+      },
+      "Revalidate_and_reserve": {
+        "startTime": "2026-12-08T09:19:13.224442Z",
+        "endTime": "2026-12-08T09:19:13.2878128Z",
+        "status": "Skipped",
+        "code": "ActionSkipped",
+        "error": {
+          "code": "ActionBranchingConditionNotSatisfied",
+          "message": "The execution of template action 'Revalidate_and_reserve' skipped: the branching condition for this action is not satisfied."
+        }
+      },
+      "Revalidate_and_reserve_approved": {
+        "startTime": "2026-12-08T09:19:12.6035878Z",
+        "endTime": "2026-12-08T09:19:12.7718454Z",
+        "status": "Failed",
+        "code": "Conflict"
+      },
+      "Wait_for_human": {
+        "startTime": "2026-12-08T09:19:03.5965963Z",
+        "endTime": "2026-12-08T09:19:12.1712832Z",
+        "status": "Succeeded",
+        "code": "NotSpecified"
+      }
+    }
+  }
+}

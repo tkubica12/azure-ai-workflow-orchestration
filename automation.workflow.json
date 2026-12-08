@@ -4,7 +4,7 @@
     "contentVersion": "1.0.0.0",
     "parameters": {
       "toolsUrl": { "type": "String" },
-      "demoKey": { "type": "SecureString" }
+      "demoKey": { "type": "String" }
     },
     "triggers": {
       "Order_rescue_requested": {

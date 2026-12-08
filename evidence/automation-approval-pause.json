@@ -1,0 +1,24 @@
+{
+  "run": "automation-approval-a96646ba",
+  "native_run_id": "08584048854455222093523295793CU00",
+  "native_status": "Running",
+  "observed_at": "2026-12-08T09:18:16.219169+00:00",
+  "proposal": {
+    "run": "automation-approval-a96646ba",
+    "offer": {
+      "supplier": "A",
+      "spec": "M8 steel bolts",
+      "stock": 300,
+      "unit_cents": 1110,
+      "shipping_cents": 2000,
+      "delivery": "2026-12-11",
+      "version": 1
+    },
+    "quantity": 200,
+    "total_cents": 224000,
+    "approval_required": true,
+    "hash": "fdcb8bc88cb97ff5d1a78231dc99956541969ca3a458fceb78dd70a8005970eb"
+  },
+  "approval": null,
+  "reservations": []
+}

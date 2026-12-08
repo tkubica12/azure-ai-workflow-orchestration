@@ -11,24 +11,25 @@ Read view only; no generated PDF files.
 
 ## What actually ran
 
-| Scenario | Real DTS instance | Observed outcome |
-|---|---|---|
-| Happy | `dts-happy-a08f4897` | 200 units reserved for $2,100 |
-| Transient supplier failure | `dts-retry-bcb29bb4` | B succeeds on attempt 2; A called once |
-| Approval + worker crash | `dts-approval-4789dd07` | Approval queued during verified worker outage; one reservation after restart |
-| Stock changes during approval | `dts-stale-851d4da1` | Revalidation fails; zero reservations |
+| Scenario | DTS instance | Automation run | Observed outcome |
+|---|---|---|---|
+| Happy | `dts-happy-a08f4897` | `automation-happy-8739f604` | Both reserve 200 units for $2,100 |
+| Transient supplier failure | `dts-retry-bcb29bb4` | `automation-retry-41c90e01` | Both: B succeeds on attempt 2; A called once |
+| Approval | `dts-approval-4789dd07` | `automation-approval-a96646ba` | Both pause, then reserve once for $2,240; DTS also survives a verified worker kill/restart |
+| Stock changes during approval | `dts-stale-851d4da1` | `automation-stale-46d748f4` | Both fail revalidation; zero reservations |
 
 [`evidence/`](evidence/) contains real scheduler history, generated adapter source,
 Sandbox IDs, activity traces and before/during/after recovery snapshots.
 The recovery worker was absent for 12.1 seconds. The adapter executed once across replay.
 These are functional demonstrations, not comparative performance measurements.
+Additional setup experiments may appear in the portals; the table identifies the
+selected runs rather than claiming an exhaustive success rate.
 
-**Still unverified:** Automation workflow deployment/execution and actual product UI
-screenshots/recordings. A separate Automation definition is provided, not a classic
-Logic App relabeled as Automation. Product diagrams are explicitly illustrative.
-The preview environment and app are provisioned, and `order-rescue` exists as a
-draft. Portal access was verified after switching to the same creator account;
-matching the tenant alone had not granted environment/app access.
+The actual Automation preview workflow is published and its native run status is
+captured alongside target state. Real product screenshots are under `docs/media/`;
+diagrams remain explicitly illustrative. No classic Logic App is substituted.
+The portal's editor can remain in Draft mode while monitoring a published HTTP-triggered
+run; native run IDs link the screenshots to recorded service evidence.
 
 ## The six steps
 
@@ -96,21 +97,37 @@ The actual preview resource type is `Microsoft.Logic/automationProjects`, API
 The portal calls its top level an Environment; the ARM resource retains the
 `automationProjects` name.
 
-In the preview portal, create/open the dedicated environment and app, create a
-workflow, and paste the entire `automation.workflow.json` into **Show code**.
-It includes the native `definition` / `kind: Stateful` wrapper. The template-import
-dialog instead expects an AutoTemplate manifest; this file is not that manifest.
-The declared public WDL schema is validated separately; native preview publication
-and execution still require verification.
-Set `toolsUrl` from `.local/session.json` and `demoKey` as a secret parameter.
-HTTP inputs are marked secure so the key is not displayed in execution inputs.
-Publish only after validation. The loop polls the same proposal-bound approval
+With the dedicated environment/app created and the tools host healthy, run:
+
+```powershell
+.\.venv\Scripts\python manage.py deploy-automation
+.\.venv\Scripts\python manage.py run happy --engine automation
+```
+
+The command saves the draft, publishes the independent definition and parameters,
+validates the deployed workflow, verifies its source, and saves the trigger privately.
+It uses the actual Automation data plane at `auto.swedencentral.logic.azure.com`,
+API `2026-04-01-preview`, with an ordinary Azure CLI delegated token for
+`api://de712aed-bfe7-4949-9833-aacfebd5fd5b/.default`. The audience and request shapes
+were identified in the publicly served portal client, not from browser tokens.
+This preview API contract may change.
+
+For code-view editing, `automation.workflow.json` includes the native
+`definition` / `kind: Stateful` wrapper. Template import instead expects an
+AutoTemplate manifest; this file is not that manifest.
+The observed runtime rejects `SecureString` parameters and did not evaluate an
+`appsetting()` reference in the parameters file. This short-lived lab stores its
+random tools key in the authenticated app's private String parameter, never in the
+repository or public HTML. App owners can read it; this is not a production secret-store
+pattern. Do not capture the parameters panel. HTTP inputs are marked secure so the
+key is not displayed in execution inputs. Stopping the temporary host ends its use.
+The loop polls the same proposal-bound approval
 record every five seconds, up to 20 minutes; DTS uses a durable external event instead.
 
-To invoke a configured Automation HTTP trigger, put its private URL in
-`AUTOMATION_TRIGGER_URL` and run `python manage.py run happy --engine automation`.
+To override the privately saved trigger, set `AUTOMATION_TRIGGER_URL`.
 The workflow returns 202 and continues asynchronously. `manage.py approve` writes
-the approval record; for DTS it also raises the external event.
+the approval record; for DTS it also raises the external event. `manage.py capture`
+includes the real Automation run status without publishing signed input/output URLs.
 
 ## Resources, costs and cleanup
 
@@ -122,13 +139,14 @@ Authorized total budget: **USD 300**. This is not an enforced spending cap.
 |---|---|
 | `rescue-nvxesfbeo32du`, task hub `rescue` | DTS **Consumption**; no dedicated capacity; dispatched-action billing |
 | Sandbox group `rescue` | Max 3 sandboxes; 1 vCPU / 2 GiB; the observed Python host has a 20 GiB disk; generated-code sandboxes deleted after execution |
-| Host Sandbox | Short-lived API + worker; explicitly stopped after evidence capture |
+| Host Sandbox | API + worker explicitly stopped after evidence capture; one stopped 20 GiB disk retained for inspection |
 | Static Web App `rescue-learning-nvxesfbeo32du` | Free plan, public read-only HTML; no paid web compute |
 | Automation `rescue-learning` / `rescue-app` | Actual preview resources provisioned; retail environment management $0.0546/hour, active core execution $0.000104/second |
 | Existing `tomaskubica-foundry-resource` | Shared existing model `foundry-showcase-guardrail` (gpt-5.4-mini); only demo inference usage is attributable here |
 
 **Planning allowance, not a measured bill:** reserve $25 for this small batch of runs
 and $10/month for retained sandbox storage, with no compute deliberately left running.
+The retained Automation environment's recurring charge is additional, as detailed below.
 Automation retail rates were retrieved for Sweden Central, not inferred from classic
 Logic Apps. Two environment-hours plus 20 active execution minutes illustrate $0.234
 before AI, sandbox, connector and retention charges; this is a planning example,
@@ -137,14 +155,23 @@ Verify Cost Management after usage
 has posted. The $300 authorization must not be interpreted as permission for
 unbounded recurring spend.
 
+**Current retention decision:** the user explicitly chose to retain the Automation
+environment/app/workflow for inspection and reuse. Its environment-management meter
+continues at about **$1.31/day, or $39.31 per 30 days**, even when the temporary tools
+host is stopped. This is separate from execution, AI and storage charges.
+To resume: `python manage.py start`, then `python manage.py deploy-automation`,
+then the desired `run ... --engine automation`. Deployment refreshes its private
+tools address/key; a newly started host has a fresh synthetic dataset.
+The cleanup command below ends retained-resource charges when no longer needed.
+
 The public Retail Prices API queried on 8 December 2026 lists Sandbox hot storage at
 **$0.12/GiB-month** and cold storage at **$0.023/GiB-month** in Sweden Central.
 A retained 20 GiB disk is therefore $2.40/month hot or $0.46/month cold before other
 meters, tax or discounts. The API also returns Standard ACA CPU/RAM meters; this lab
 does not assume those establish every Sandbox compute charge. Actual billed cost
 can lag and is not reported as zero.
-An 8 December 2026 month-to-date Cost Management query scoped to this resource group
-returned no posted rows. It is not a measured zero-dollar bill.
+Two 8 December 2026 month-to-date Cost Management queries scoped to this resource
+group returned no posted rows. It is not a measured zero-dollar bill.
 
 ```powershell
 # Stop compute, retain history and site:
@@ -177,8 +204,11 @@ node docs\assets\validate.js docs\index.standalone.html
 New-Item -ItemType Directory -Force .local\site | Out-Null
 Copy-Item docs\index.standalone.html .local\site\index.html
 $env:SWA_CLI_DEPLOYMENT_TOKEN = az staticwebapp secrets list --name rescue-learning-nvxesfbeo32du --resource-group rg-workflow-rescue-demo --subscription 673af34d-6b28-41dc-bc7b-f507418045e6 --query properties.apiKey -o tsv
-swa deploy .local\site --env production
-Remove-Item Env:\SWA_CLI_DEPLOYMENT_TOKEN
+try {
+  swa deploy .local\site --env production --no-use-keychain
+} finally {
+  Remove-Item Env:\SWA_CLI_DEPLOYMENT_TOKEN
+}
 ```
 
 The bundled runtime is MIT-licensed; see `docs/LICENSE`. The notice travels in the

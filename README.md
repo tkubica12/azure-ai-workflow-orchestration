@@ -26,8 +26,9 @@ These are functional demonstrations, not comparative performance measurements.
 **Still unverified:** Automation workflow deployment/execution and actual product UI
 screenshots/recordings. A separate Automation definition is provided, not a classic
 Logic App relabeled as Automation. Product diagrams are explicitly illustrative.
-The preview environment and app are provisioned. The portal uses a different user
-from the CLI; matching the tenant alone does not grant environment/app access.
+The preview environment and app are provisioned, and `order-rescue` exists as a
+draft. Portal access was verified after switching to the same creator account;
+matching the tenant alone had not granted environment/app access.
 
 ## The six steps
 
@@ -96,8 +97,11 @@ The portal calls its top level an Environment; the ARM resource retains the
 `automationProjects` name.
 
 In the preview portal, create/open the dedicated environment and app, create a
-workflow, and review `automation.workflow.json` in code view. The workflow-definition
-schema and preview deployment have not yet been validated together.
+workflow, and paste the entire `automation.workflow.json` into **Show code**.
+It includes the native `definition` / `kind: Stateful` wrapper. The template-import
+dialog instead expects an AutoTemplate manifest; this file is not that manifest.
+The declared public WDL schema is validated separately; native preview publication
+and execution still require verification.
 Set `toolsUrl` from `.local/session.json` and `demoKey` as a secret parameter.
 HTTP inputs are marked secure so the key is not displayed in execution inputs.
 Publish only after validation. The loop polls the same proposal-bound approval
@@ -117,22 +121,25 @@ Authorized total budget: **USD 300**. This is not an enforced spending cap.
 | Resource | Billing/lifecycle |
 |---|---|
 | `rescue-nvxesfbeo32du`, task hub `rescue` | DTS **Consumption**; no dedicated capacity; dispatched-action billing |
-| Sandbox group `rescue` | Max 3 sandboxes; 1 vCPU / 2 GiB defaults; generated-code sandboxes deleted after execution |
+| Sandbox group `rescue` | Max 3 sandboxes; 1 vCPU / 2 GiB; the observed Python host has a 20 GiB disk; generated-code sandboxes deleted after execution |
 | Host Sandbox | Short-lived API + worker; explicitly stopped after evidence capture |
 | Static Web App `rescue-learning-nvxesfbeo32du` | Free plan, public read-only HTML; no paid web compute |
-| Automation `rescue-learning` / `rescue-app` | Actual preview resources provisioned; workflow execution and rates/grants not yet verified |
+| Automation `rescue-learning` / `rescue-app` | Actual preview resources provisioned; retail environment management $0.0546/hour, active core execution $0.000104/second |
 | Existing `tomaskubica-foundry-resource` | Shared existing model `foundry-showcase-guardrail` (gpt-5.4-mini); only demo inference usage is attributable here |
 
 **Planning allowance, not a measured bill:** reserve $25 for this small batch of runs
 and $10/month for retained sandbox storage, with no compute deliberately left running.
-Automation preview pricing is unresolved; do not leave an unused preview environment
-running or infer its rate from classic Logic Apps. Verify Cost Management after usage
+Automation retail rates were retrieved for Sweden Central, not inferred from classic
+Logic Apps. Two environment-hours plus 20 active execution minutes illustrate $0.234
+before AI, sandbox, connector and retention charges; this is a planning example,
+not measured usage. Do not retain an unused paid preview environment indefinitely.
+Verify Cost Management after usage
 has posted. The $300 authorization must not be interpreted as permission for
 unbounded recurring spend.
 
 The public Retail Prices API queried on 8 December 2026 lists Sandbox hot storage at
 **$0.12/GiB-month** and cold storage at **$0.023/GiB-month** in Sweden Central.
-A retained 10 GiB disk is therefore $1.20/month hot or $0.23/month cold before other
+A retained 20 GiB disk is therefore $2.40/month hot or $0.46/month cold before other
 meters, tax or discounts. The API also returns Standard ACA CPU/RAM meters; this lab
 does not assume those establish every Sandbox compute charge. Actual billed cost
 can lag and is not reported as zero.

@@ -38,7 +38,7 @@ resource sandboxes 'Microsoft.App/sandboxGroups@2026-07-01' = {
   properties: {
     defaultCpu: '1'
     defaultMemory: '2Gi'
-    defaultDisk: '10Gi'
+    defaultDisk: '20Gi'
     maxSandboxCount: 3
     defaultTimeoutSeconds: 1800
   }

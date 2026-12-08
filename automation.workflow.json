@@ -1,141 +1,160 @@
 {
-  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
-  "contentVersion": "1.0.0.0",
-  "parameters": {
-    "toolsUrl": { "type": "String" },
-    "demoKey": { "type": "SecureString" }
-  },
-  "triggers": {
-    "Order_rescue_requested": {
-      "type": "Request",
-      "kind": "Http",
-      "inputs": {
-        "schema": {
-          "type": "object",
-          "required": ["run", "scenario"],
-          "properties": {
-            "run": { "type": "string" },
-            "scenario": { "type": "string", "enum": ["happy", "retry", "approval", "stale"] }
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+      "toolsUrl": { "type": "String" },
+      "demoKey": { "type": "SecureString" }
+    },
+    "triggers": {
+      "Order_rescue_requested": {
+        "type": "Request",
+        "kind": "Http",
+        "inputs": {
+          "schema": {
+            "type": "object",
+            "required": ["run", "scenario"],
+            "properties": {
+              "run": { "type": "string" },
+              "scenario": { "type": "string", "enum": ["happy", "retry", "approval", "stale"] }
+            }
           }
         }
       }
-    }
-  },
-  "actions": {
-    "Begin": {
-      "type": "Http",
-      "inputs": {
-        "method": "POST",
-        "uri": "@concat(parameters('toolsUrl'), '/tools/begin')",
-        "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
-        "body": { "run": "@triggerBody()['run']", "scenario": "@triggerBody()['scenario']", "engine": "automation" }
-      },
-      "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
-      "runAfter": {}
     },
-    "Accepted": {
-      "type": "Response",
-      "kind": "Http",
-      "inputs": { "statusCode": 202, "body": { "run": "@triggerBody()['run']" } },
-      "runAfter": { "Begin": ["Succeeded"] }
-    },
-    "Interpret": {
-      "type": "Http",
-      "inputs": {
-        "method": "POST",
-        "uri": "@concat(parameters('toolsUrl'), '/tools/interpret')",
-        "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
-        "body": { "run": "@triggerBody()['run']" }
-      },
-      "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
-      "runAfter": { "Accepted": ["Succeeded"] }
-    },
-    "Quote_A": {
-      "type": "Http",
-      "inputs": {
-        "method": "POST",
-        "uri": "@concat(parameters('toolsUrl'), '/tools/quote')",
-        "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
-        "body": { "run": "@triggerBody()['run']", "supplier": "A" },
-        "retryPolicy": { "type": "fixed", "count": 2, "interval": "PT5S" }
-      },
-      "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
-      "runAfter": { "Interpret": ["Succeeded"] }
-    },
-    "Quote_B": {
-      "type": "Http",
-      "inputs": {
-        "method": "POST",
-        "uri": "@concat(parameters('toolsUrl'), '/tools/quote')",
-        "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
-        "body": { "run": "@triggerBody()['run']", "supplier": "B" },
-        "retryPolicy": { "type": "fixed", "count": 2, "interval": "PT5S" }
-      },
-      "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
-      "runAfter": { "Interpret": ["Succeeded"] }
-    },
-    "Normalize_in_ACA_Sandbox": {
-      "type": "Http",
-      "inputs": {
-        "method": "POST",
-        "uri": "@concat(parameters('toolsUrl'), '/tools/normalize')",
-        "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
-        "body": { "run": "@triggerBody()['run']", "quotes": ["@body('Quote_A')", "@body('Quote_B')"] }
-      },
-      "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
-      "runAfter": { "Quote_A": ["Succeeded"], "Quote_B": ["Succeeded"] }
-    },
-    "Deterministic_cost": {
-      "type": "Http",
-      "inputs": {
-        "method": "POST",
-        "uri": "@concat(parameters('toolsUrl'), '/tools/cost')",
-        "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
-        "body": { "run": "@triggerBody()['run']", "offers": "@body('Normalize_in_ACA_Sandbox')['offers']" }
-      },
-      "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
-      "runAfter": { "Normalize_in_ACA_Sandbox": ["Succeeded"] }
-    },
-    "Explain": {
-      "type": "Http",
-      "inputs": {
-        "method": "POST",
-        "uri": "@concat(parameters('toolsUrl'), '/tools/explain')",
-        "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
-        "body": { "run": "@triggerBody()['run']", "proposal": "@body('Deterministic_cost')" }
-      },
-      "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
-      "runAfter": { "Deterministic_cost": ["Succeeded"] }
-    },
-    "Approval_required": {
-      "type": "If",
-      "expression": "@equals(body('Deterministic_cost')['approval_required'], true)",
-      "actions": {
-        "Wait_for_human": {
-          "type": "Until",
-          "expression": "@not(empty(body('Check_approval')?['run']?['approval']))",
-          "limit": { "count": 240, "timeout": "PT20M" },
-          "actions": {
-            "Pause": { "type": "Wait", "inputs": { "interval": { "count": 5, "unit": "Second" } }, "runAfter": {} },
-            "Check_approval": {
-              "type": "Http",
-              "inputs": {
-                "method": "POST",
-                "uri": "@concat(parameters('toolsUrl'), '/tools/status')",
-                "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
-                "body": { "run": "@triggerBody()['run']" }
-              },
-              "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
-              "runAfter": { "Pause": ["Succeeded"] }
-            }
-          },
-          "runAfter": {}
+    "actions": {
+      "Begin": {
+        "type": "Http",
+        "inputs": {
+          "method": "POST",
+          "uri": "@concat(parameters('toolsUrl'), '/tools/begin')",
+          "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
+          "body": { "run": "@triggerBody()['run']", "scenario": "@triggerBody()['scenario']", "engine": "automation" }
         },
-        "Human_approved": {
-          "type": "If",
-          "expression": "@equals(json(body('Check_approval')['run']['approval'])['approved'], true)",
+        "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
+        "runAfter": {}
+      },
+      "Accepted": {
+        "type": "Response",
+        "kind": "Http",
+        "inputs": { "statusCode": 202, "body": { "run": "@triggerBody()['run']" } },
+        "runAfter": { "Begin": ["Succeeded"] }
+      },
+      "Interpret": {
+        "type": "Http",
+        "inputs": {
+          "method": "POST",
+          "uri": "@concat(parameters('toolsUrl'), '/tools/interpret')",
+          "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
+          "body": { "run": "@triggerBody()['run']" }
+        },
+        "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
+        "runAfter": { "Accepted": ["Succeeded"] }
+      },
+      "Quote_A": {
+        "type": "Http",
+        "inputs": {
+          "method": "POST",
+          "uri": "@concat(parameters('toolsUrl'), '/tools/quote')",
+          "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
+          "body": { "run": "@triggerBody()['run']", "supplier": "A" },
+          "retryPolicy": { "type": "Fixed", "count": 2, "interval": "PT5S" }
+        },
+        "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
+        "runAfter": { "Interpret": ["Succeeded"] }
+      },
+      "Quote_B": {
+        "type": "Http",
+        "inputs": {
+          "method": "POST",
+          "uri": "@concat(parameters('toolsUrl'), '/tools/quote')",
+          "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
+          "body": { "run": "@triggerBody()['run']", "supplier": "B" },
+          "retryPolicy": { "type": "Fixed", "count": 2, "interval": "PT5S" }
+        },
+        "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
+        "runAfter": { "Interpret": ["Succeeded"] }
+      },
+      "Normalize_in_ACA_Sandbox": {
+        "type": "Http",
+        "inputs": {
+          "method": "POST",
+          "uri": "@concat(parameters('toolsUrl'), '/tools/normalize')",
+          "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
+          "body": { "run": "@triggerBody()['run']", "quotes": ["@body('Quote_A')", "@body('Quote_B')"] }
+        },
+        "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
+        "runAfter": { "Quote_A": ["Succeeded"], "Quote_B": ["Succeeded"] }
+      },
+      "Deterministic_cost": {
+        "type": "Http",
+        "inputs": {
+          "method": "POST",
+          "uri": "@concat(parameters('toolsUrl'), '/tools/cost')",
+          "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
+          "body": { "run": "@triggerBody()['run']", "offers": "@body('Normalize_in_ACA_Sandbox')['offers']" }
+        },
+        "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
+        "runAfter": { "Normalize_in_ACA_Sandbox": ["Succeeded"] }
+      },
+      "Explain": {
+        "type": "Http",
+        "inputs": {
+          "method": "POST",
+          "uri": "@concat(parameters('toolsUrl'), '/tools/explain')",
+          "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
+          "body": { "run": "@triggerBody()['run']", "proposal": "@body('Deterministic_cost')" }
+        },
+        "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
+        "runAfter": { "Deterministic_cost": ["Succeeded"] }
+      },
+      "Approval_required": {
+        "type": "If",
+        "expression": "@equals(body('Deterministic_cost')['approval_required'], true)",
+        "actions": {
+          "Wait_for_human": {
+            "type": "Until",
+            "expression": "@not(empty(body('Check_approval')?['run']?['approval']))",
+            "limit": { "count": 240, "timeout": "PT20M" },
+            "actions": {
+              "Pause": { "type": "Wait", "inputs": { "interval": { "count": 5, "unit": "Second" } }, "runAfter": {} },
+              "Check_approval": {
+                "type": "Http",
+                "inputs": {
+                  "method": "POST",
+                  "uri": "@concat(parameters('toolsUrl'), '/tools/status')",
+                  "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
+                  "body": { "run": "@triggerBody()['run']" }
+                },
+                "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
+                "runAfter": { "Pause": ["Succeeded"] }
+              }
+            },
+            "runAfter": {}
+          },
+          "Human_approved": {
+            "type": "If",
+            "expression": "@equals(json(body('Check_approval')['run']['approval'])['approved'], true)",
+            "actions": {
+              "Revalidate_and_reserve_approved": {
+                "type": "Http",
+                "inputs": {
+                  "method": "POST",
+                  "uri": "@concat(parameters('toolsUrl'), '/tools/commit')",
+                  "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
+                  "body": { "run": "@triggerBody()['run']", "hash": "@body('Deterministic_cost')['hash']" }
+                },
+                "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
+                "runAfter": {}
+              }
+            },
+            "else": { "actions": { "Rejected": { "type": "Compose", "inputs": { "status": "rejected" }, "runAfter": {} } } },
+            "runAfter": { "Wait_for_human": ["Succeeded"] }
+          }
+        },
+        "else": {
           "actions": {
-            "Revalidate_and_reserve_approved": {
+            "Revalidate_and_reserve": {
               "type": "Http",
               "inputs": {
                 "method": "POST",
@@ -146,28 +165,12 @@
               "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
               "runAfter": {}
             }
-          },
-          "else": { "actions": { "Rejected": { "type": "Compose", "inputs": { "status": "rejected" }, "runAfter": {} } } },
-          "runAfter": { "Wait_for_human": ["Succeeded"] }
-        }
-      },
-      "else": {
-        "actions": {
-          "Revalidate_and_reserve": {
-            "type": "Http",
-            "inputs": {
-              "method": "POST",
-              "uri": "@concat(parameters('toolsUrl'), '/tools/commit')",
-              "headers": { "Authorization": "@concat('Bearer ', parameters('demoKey'))", "Content-Type": "application/json" },
-              "body": { "run": "@triggerBody()['run']", "hash": "@body('Deterministic_cost')['hash']" }
-            },
-            "runtimeConfiguration": { "secureData": { "properties": ["inputs"] } },
-            "runAfter": {}
           }
-        }
-      },
-      "runAfter": { "Explain": ["Succeeded"] }
-    }
+        },
+        "runAfter": { "Explain": ["Succeeded"] }
+      }
+    },
+    "outputs": {}
   },
-  "outputs": {}
+  "kind": "Stateful"
 }

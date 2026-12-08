@@ -317,8 +317,8 @@ SOFTWARE.
                 Our independent definition fans out HTTP calls, joins their results and polls
                 a proposal-bound approval. It does not call the Python orchestrator.</p>
               <p class="warning"><strong>Execution status:</strong> The definition is authored, but preview
-                workflow deployment has not yet been verified. The actual preview environment and app are provisioned;
-                the browser and CLI use different accounts, so app access must be resolved first.
+                publication has not yet been verified. The actual preview environment and app are provisioned;
+                portal access is verified and <code>order-rescue</code> exists as a draft.
                 This is not a claim of a successful Automation run.
                 No classic Logic App is substituted.</p>
               <pre><code>Interpret
@@ -533,7 +533,12 @@ python manage.py stop</code></pre>
                   identity search consulted but unused. Approved Microsoft package feed: exact pinned SDK versions resolved successfully.</li>
                 <li><a href="https://prices.azure.com/api/retail/prices">Azure Retail Prices API</a>:
                   structured PowerShell retrieval, 17 Sweden Central Container Apps meters returned;
-                  no DTS rate returned by that query. Storage rates are not proof of total billed cost.</li>
+                  no DTS rate returned by that query. Follow-up returned 24 Logic Apps meters and
+                  31 combined Azure Container Apps/Functions meters; an incorrect service-name alias
+                  query returned zero and was corrected. Storage rates are not proof of total billed cost.</li>
+                <li><a href="https://azure.microsoft.com/pricing/details/logic-apps/">Logic Apps pricing</a>:
+                  web_fetch, 1 successful page. Confirms Automation environment and runtime billing dimensions,
+                  but displayed price placeholders do not establish numeric rates; the regional API supplies those.</li>
                 <li>Unused failed lookups (web_fetch, HTTP 404): guessed Sandbox quickstart,
                   Sandbox get-started CLI, Durable Task Python overview and scheduler-create quickstart URLs.
                   Correct links were subsequently obtained from Microsoft Learn search.</li>
@@ -544,11 +549,14 @@ python manage.py stop</code></pre>
                 <li>Automation access investigation: web_fetch of setup, pricing and permissions (3 pages);
                   Microsoft Learn member-role search (10 excerpts). A project owner and a browser user are different identities;
                   environment/app membership is separate from sharing a tenant.</li>
+                <li><a href="https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json">Declared WDL schema</a>:
+                  one successful retrieval; local Draft 4 validation passes with schema-cased retry policies.
+                  The native editor uses a Stateful wrapper; this check does not establish preview runtime compatibility.</li>
                 <li><a href="https://learn.microsoft.com/azure/durable-task/scheduler/durable-task-scheduler-dashboard">DTS dashboard</a>:
                   Microsoft Learn search, 10 excerpts; supports dashboard access and role requirements.</li>
                 <li>Observed evidence: four displayed DTS runs, their Sandbox executions and recovery snapshots
                   in <code>evidence/</code>. Automation environment/app ARM provisioning succeeded.
-                  Product portal access is observed; workflow execution and product captures are pending.</li>
+                  Product portal access and draft workflow creation are observed; publication, execution and product captures are pending.</li>
                 <li>Azure Cost Management query: one successful resource-group-scoped month-to-date query,
                   no posted rows on 8 December 2026. This is delayed billing data, not a zero-cost result.</li>
               </ul>
